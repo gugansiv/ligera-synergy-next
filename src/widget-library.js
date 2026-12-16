@@ -15,13 +15,14 @@ export function widgetLibrary(editor,display,onChange){
   library.innerHTML=widgetCatalog.map(w=>'<button type="button" class="quiet widget-choice" data-widget="'+w.id+'" aria-pressed="'+(selected===w.id)+'"><span class="widget-symbol">'+w.icon+'</span><strong>'+w.name+'</strong><small>'+(w.styles>1?w.styles+' styles':w.id==='news'?'RSS':w.id==='web'?'URL':w.id==='announcement'?'Scrolling':'Custom')+'</small>'+(enabled(w.id)?'<span class="widget-added">Added</span>':'')+'</button>').join('');
   for(const b of library.querySelectorAll('button'))b.onclick=()=>{selected=b.dataset.widget;catalog();open(selected);};
  }
- function open(id){
+ function open(id,focus=true){
+  selected=id;catalog();
   if(['weather','qr','announcement','logo'].includes(id)){
    details.hidden=true;
    const field=editor.elements[legacy[id]];
    field.closest('details').open=true;
-   if(id==='weather'){field.checked=true;onChange();}
-   field.scrollIntoView({block:'nearest'});field.focus({preventScroll:true});
+   if(id==='weather'&&!field.checked){field.checked=true;catalog();onChange();}
+   if(focus){field.scrollIntoView({block:'nearest'});field.focus({preventScroll:true});}
    return;
   }
   details.hidden=false;
@@ -46,5 +47,5 @@ export function widgetLibrary(editor,display,onChange){
   controls.hidden=!toggle.checked;for(const control of controls.querySelectorAll('input,select'))control.disabled=!toggle.checked;details.scrollIntoView({block:'nearest'});
  }
  catalog();
- return {get:()=>structuredClone(widgets),refresh:catalog};
+ return {get:()=>structuredClone(widgets),refresh:catalog,open};
 }
