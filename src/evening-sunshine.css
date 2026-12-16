@@ -168,3 +168,56 @@ body.sunshine-business #studio .sd .widget-choice[aria-pressed=true] .widget-sym
 body.sunshine-business #studio .still{color:#fff}
 body.sunshine-business #studio .sd .sd-header-actions button[type=submit]{background:var(--action);color:#fff}
 body.sunshine-business #studio .sd .sd-setup details[open]>summary{margin-bottom:8px}
+
+/* Sunshine navigation contrast hotfix */
+/* Match the specificity of dashboard.css's legacy dark-navigation rules.
+   The extra :not(.platform) scope keeps administrator navigation unchanged. */
+body.sunshine-business #studio:not(.platform) nav {
+  background:linear-gradient(180deg,#fff5eb,#ffead6);
+  border-right:1px solid #d7b99e;
+}
+body.sunshine-business #studio:not(.platform) #tabs button:not(.active) {
+  color:#4b3326;
+  background:transparent;
+  font-weight:600;
+  opacity:1;
+}
+body.sunshine-business #studio:not(.platform) #tabs button:not(.active) svg {
+  color:#92501f;
+  stroke:currentColor;
+  opacity:1;
+}
+body.sunshine-business #studio:not(.platform) #tabs button:not(.active):hover {
+  color:#3c2518;
+  background:#f5dac2;
+}
+body.sunshine-business #studio:not(.platform) #tabs button.active {
+  color:#fff;
+  background:linear-gradient(135deg,#bf500b,#9e3d06);
+}
+body.sunshine-business #studio:not(.platform) #tabs button.active svg {
+  color:#fff;
+  stroke:currentColor;
+}
+body.sunshine-business #studio:not(.platform) .nav-group {
+  color:#735440;
+  font-weight:750;
+}
+body.sunshine-business #studio:not(.platform) #logout,
+body.sunshine-business #studio:not(.platform) #menu {
+  color:#4b3326;
+  border-color:#d7b99e;
+}
+body.sunshine-business #studio:not(.platform) #logout:hover,
+body.sunshine-business #studio:not(.platform) #menu:hover {
+  color:#3c2518;
+  background:#f5dac2;
+}
+body.sunshine-business #studio:not(.platform) #mobile-nav button:not([aria-current=page]) {
+  color:#4b3326;
+  opacity:1;
+}
+body.sunshine-business #studio:not(.platform) #mobile-nav button[aria-current=page] {
+  color:#843707;
+  background:#ffe0c3;
+}
