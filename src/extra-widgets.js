@@ -1,4 +1,5 @@
 // Shared widget rendering for designer previews and playback.
+import { httpsLink } from '../lib/widgets.js';
 const node=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls;if(text!==undefined)e.textContent=text;return e;};
 const safeTime=(tz,opts,date)=>new Intl.DateTimeFormat('en-GB',{timeZone:tz,...opts}).format(date);
 export function mountWidgets(host,widgets={},news=null,{preview=false}={}){
@@ -7,7 +8,8 @@ export function mountWidgets(host,widgets={},news=null,{preview=false}={}){
   const card=node('section','signage-extra');card.dataset.kind=kind;card.dataset.position=config.position;card.dataset.theme=config.theme;card.dataset.size=config.size;card.dataset.style=String(config.style||1);
   host.append(card);
   if(kind==='web'){
-   if(preview){card.append(node('strong','extra-title','Web content'),node('small','extra-detail',config.url));continue;}
+   if(preview){card.append(node('strong','extra-title','Web content'),node('small','extra-detail',config.url||'Enter an HTTPS URL'));continue;}
+   if(!httpsLink(config.url)){card.hidden=true;continue;}
    const frame=node('iframe','extra-frame');frame.title='Web content';frame.setAttribute('sandbox','allow-scripts');frame.referrerPolicy='no-referrer';frame.loading='lazy';frame.src=config.url;card.append(frame);continue;
   }
   if(kind==='news'){
@@ -33,6 +35,7 @@ export function mountWidgets(host,widgets={},news=null,{preview=false}={}){
     value.textContent=safeTime(c.timezone,c.style===1?{weekday:'long',day:'numeric',month:'long',year:'numeric'}:c.style===2?{day:'2-digit',month:'2-digit',year:'numeric'}:c.style===3?{weekday:'long'}:{day:'numeric',month:'short'},now);
     detail.textContent=c.style===3?safeTime(c.timezone,{day:'numeric',month:'long'},now):c.style===4?safeTime(c.timezone,{weekday:'long',year:'numeric'},now):'';
    }else if(kind==='countdown'){
+    if(!Number.isFinite(Date.parse(c.target))){value.textContent='Set an end time';detail.textContent=c.label;continue;}
     let seconds=Math.max(0,Math.ceil((Date.parse(c.target)-now.getTime())/1000));const d=Math.floor(seconds/86400);seconds%=86400;const h=Math.floor(seconds/3600);seconds%=3600;const m=Math.floor(seconds/60),s=seconds%60;
     value.textContent=d+'d '+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');detail.textContent=c.label;
    }else if(kind==='news'){
