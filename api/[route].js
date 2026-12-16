@@ -76,6 +76,8 @@ const methods = {
   'public-support': postOnly,
   logout: postOnly,
   hosting: getOnly,
+  infrastructure: both,
+  'gateway-heartbeat': postOnly,
   'crm-dashboard': getOnly,
   'create-business': postOnly,
   support: both,
@@ -118,6 +120,10 @@ export default async function handler(req, res) {
         error: 'This preview needs its own private storage connection. Contact the project owner.',
       });
     }
+    if (route === 'gateway-heartbeat') {
+      const { heartbeat } = await import('../lib/infrastructure.js');
+      return res.json(await heartbeat(req));
+    }
     await prepareBrowserSession(req, res, {
       verify: ![
         'session',
@@ -138,6 +144,10 @@ export default async function handler(req, res) {
       const result = await changeAdministratorPassword(req);
       clearBrowserCookie(res);
       return res.json(result);
+    }
+    if (route === 'infrastructure') {
+      const { infrastructure } = await import('../lib/infrastructure.js');
+      return res.json(await infrastructure(req));
     }
     if (route === 'hosting') {
       const { hosting } = await import('../lib/hosting.js');
