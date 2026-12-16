@@ -162,3 +162,9 @@ body.sunshine-business #studio .sd .sd-ticker{color:#102019}
  body.sunshine-business #studio #mobile-nav button[aria-current=page]{background:#ffe0c3;color:#8d390a}
 }
 @media(prefers-reduced-motion:reduce){body.sunshine-business *{scroll-behavior:auto!important;transition:none!important}}
+
+#studio .sd .widget-symbol svg{width:29px;height:29px;display:block}
+body.sunshine-business #studio .sd .widget-choice[aria-pressed=true] .widget-symbol{color:#a33f08}
+body.sunshine-business #studio .still{color:#fff}
+body.sunshine-business #studio .sd .sd-header-actions button[type=submit]{background:var(--action);color:#fff}
+body.sunshine-business #studio .sd .sd-setup details[open]>summary{margin-bottom:8px}
