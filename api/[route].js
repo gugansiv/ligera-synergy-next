@@ -1,17 +1,8 @@
 import { cachedWorkspace } from '../lib/workspace-cache.js';
 import { browserId, claim } from '../lib/player-seat.js';
-import {
-  publicScreen,
-  requests,
-  allowance,
-  applyCommand,
-  licensed,
-  pausedFeed,
-  requireLicence,
-} from '../lib/licensing.js';
+import { publicScreen, applyCommand, pausedFeed } from '../lib/screens.js';
 import { readForUpdate, writeSnapshot } from '../lib/workspace-store.js';
 import { eligible, activeBroadcast, localDate } from '../lib/playback.js';
-import { deviceLogin } from '../lib/admin-device.js';
 import { mapLimited, playbackEvents, sendError } from '../lib/operations.js';
 import { changeAdministratorPassword } from '../lib/admin-password.js';
 import {
@@ -20,7 +11,6 @@ import {
   clearBrowserCookie,
 } from '../lib/browser-session.js';
 import { limitPublicRequest } from '../lib/rate-limit.js';
-import { publicTicket, support, screenTicket } from '../lib/support.js';
 import { arrangeAdverts, zones } from '../lib/presentation.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { get, head, issueSignedToken, presignUrl } from '../lib/storage.js';
@@ -69,18 +59,15 @@ const getOnly = ['GET'],
 const methods = {
   session: postOnly,
   'admin-session': postOnly,
-  'admin-device': postOnly,
   'admin-password': postOnly,
   register: postOnly,
   health: getOnly,
-  'public-support': postOnly,
   logout: postOnly,
   hosting: getOnly,
   infrastructure: both,
   'gateway-heartbeat': postOnly,
   'crm-dashboard': getOnly,
   'create-business': postOnly,
-  support: both,
   studios: both,
   profile: both,
   accounts: both,
@@ -128,16 +115,11 @@ export default async function handler(req, res) {
       verify: ![
         'session',
         'admin-session',
-        'admin-device',
         'register',
         'health',
-        'public-support',
       ].includes(route),
     });
     if (route === 'logout' && method === 'POST') return await endBrowserSession(req, res);
-    if (route === 'admin-device') {
-      return res.json(await deviceLogin(req, res));
-    }
     if (route === 'admin-password') {
       if (admin(req) !== 'admin') fail('Platform administrator access required.', 403);
       await limitPublicRequest(req, res, 'login');
@@ -171,8 +153,6 @@ export default async function handler(req, res) {
       )
         fail('Enter your account username.', 400);
       await limitPublicRequest(req, res, 'login');
-      if (!b.username && b.code && !process.env.SIGNAGE_ADMIN_TOTP_KEY)
-        fail('Set up your authenticator on this browser first.', 400);
       return res.json({ token: await login(b), expires_in: 14400 });
     }
     if (route === 'register' && method === 'POST') {
@@ -189,7 +169,6 @@ export default async function handler(req, res) {
         const workspace = (await read(workspacePath(studio.id)))?.data || empty();
         return {
           ...studio,
-          screenRequests: requests(workspace),
           screens: workspace.screens.length,
           assets: workspace.assets.length,
           playlists: workspace.playlists.length,
@@ -197,12 +176,6 @@ export default async function handler(req, res) {
       });
       return res.json({ ...dir, studios });
     }
-    if (route === 'public-support') {
-      if (method !== 'POST') fail('Use POST.', 405);
-      await limitPublicRequest(req, res, 'support');
-      return res.status(201).json(await publicTicket(req));
-    }
-    if (route === 'support') return res.json(await support(req, await authorize(req, true)));
     if (route === 'studios') return res.json(await directory(req));
     if (route === 'profile') return await profile(req, res);
     if (route === 'accounts') return await accounts(req, res);
@@ -226,17 +199,14 @@ export default async function handler(req, res) {
       return res.json(out);
     }
     const ctx = ['feed', 'played'].includes(route) ? null : await authorize(req);
-    if (ctx?.global && route === 'workspace' && method === 'GET')
-      ctx.adminMfaRequired = Boolean(process.env.SIGNAGE_ADMIN_TOTP_KEY);
     if (ctx?.platformOnly) {
       if (route === 'workspace' && method === 'GET')
         return res.json({ ...empty(), ...ctx, version: 'new' });
       fail('Select a business first.', 410);
     }
     if (route === 'workspace' && method === 'POST') {
-      if (b.action === 'licence') {
-        if (!ctx.global) fail('Platform administrator required.', 403);
-      } else if (['broadcast', 'cancelBroadcast'].includes(b.action)) {
+      if (['licence','activateScreen','requestScreen','paymentTicket'].includes(b.action)) fail('Screen licensing has been retired.', 410);
+      if (['broadcast', 'cancelBroadcast'].includes(b.action)) {
         if (!ctx.global && ctx.role !== 'owner') fail('Business owner permission required.', 403);
       } else requireAccess(ctx, requiredAccess(b.action, b.kind));
     }
@@ -258,10 +228,8 @@ export default async function handler(req, res) {
             ...sc,
             lastSeen: (await read('status/' + sc.id + '.json'))?.data.time || null,
           }));
-      const licence = allowance(data);
       return res.json({
         ...data,
-        licence,
         screens: screens.map(publicScreen),
         ...ctx,
         ...(summary && screens.length ? { deferredStatus: true } : {}),
@@ -285,7 +253,6 @@ export default async function handler(req, res) {
           return res.json({
             saved: true,
             screen: existing.id,
-            pending: !licensed(data, existing.id),
           });
       }
       if (b.version !== (state?.etag || 'new'))
@@ -309,20 +276,11 @@ export default async function handler(req, res) {
           fail('Workspace changed. Refresh and retry.', 409);
         throw e;
       }
-      if (result?.pending) {
-        const sc = data.screens.find((s) => s.id === (screenId || b.id));
-        try {
-          result.ticket = (await screenTicket(ctx, sc)).id;
-        } catch {
-          result.ticketPending = true;
-        }
-      }
       return res.json({ saved: true, ...(screenId ? { screen: screenId } : {}), ...result });
     }
     if (route === 'pair' && method === 'POST') {
       const sc = data.screens.find((x) => x.id === b.id);
       if (!sc) fail('Screen not found.', 404);
-      requireLicence(data, sc.id);
       return res.json({ id: sc.id, key: screenKey(sc) });
     }
     if (route === 'preview' && method === 'GET') {
@@ -338,7 +296,6 @@ export default async function handler(req, res) {
       const sc = data.screens.find((x) => x.id === b.screen);
       device(req, sc);
       await authorizePlayerStudio(studio);
-      requireLicence(data, sc.id);
       const events = playbackEvents(b, data.assets);
       const logPath = 'reports/' + sc.id + '.json',
         last = await readForUpdate(logPath),
@@ -370,7 +327,6 @@ export default async function handler(req, res) {
       const sc = data.screens.find((x) => x.id === req.query.screen);
       device(req, sc);
       await authorizePlayerStudio(studio);
-      if (!licensed(data, sc.id)) return res.json(pausedFeed());
       if (!(await claim(sc, browserId(req, res), read)))
         return res.json(
           pausedFeed(
