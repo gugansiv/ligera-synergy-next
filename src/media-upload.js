@@ -35,7 +35,8 @@ export function mediaUpload({dialog,modal,body,transfer,commit,onDone,isCurrent,
     q('[data-percent]').textContent=percent+'% transferred';
     q('[data-progress]').value=percent;
     start.disabled=running||!rows.some(r=>r.phase==='ready'||r.phase==='failed');
-    start.textContent=running?'Uploading…':failed?'Retry failed files':'Upload '+(rows.filter(r=>r.phase==='ready').length||'')+' files';
+    const ready=rows.filter(r=>r.phase==='ready').length;
+    start.textContent=running?'Uploading…':failed?(ready?'Upload / retry files':'Retry failed files'):ready===1?'Upload 1 file':ready?'Upload '+ready+' files':'Upload files';
     if(done===rows.length&&done>0)start.textContent='All files uploaded';
     q('[data-choose]').disabled=running;
     for(const r of rows){r.remove.disabled=running;r.status.textContent=r.label;r.progress.value=r.percent;r.item.dataset.phase=r.phase;}
