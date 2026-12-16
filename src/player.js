@@ -97,6 +97,7 @@ function configure(display = {}, regions = {}) {
     sideways = rotation % 180 !== 0;
   stage.classList.toggle('sideways', sideways);
   stage.dataset.orientation=display.orientation||'auto';
+  stage.style.backgroundColor=display.background||'';
   stage.style.transform = 'translate(-50%,-50%) rotate(' + rotation + 'deg)';
   fit = display.fit || 'cover';
   fading = !!display.fade;
