@@ -1,5 +1,5 @@
 import { readForUpdate } from '../lib/workspace-store.js';
-import { requireLicence } from '../lib/licensing.js';
+import { requireScreen } from '../lib/screens.js';
 import { localLink } from '../lib/local-link.js';
 import { sendError } from '../lib/operations.js';
 import { prepareBrowserSession } from '../lib/browser-session.js';
@@ -65,7 +65,7 @@ export default async function kiosk(req, res) {
     const id = action === 'approve' ? screen : record.screen;
     const target = workspace?.data.screens.find((s) => s.id === id);
     if (!target) fail('Register the screen in Studio first.', 404);
-    requireLicence(workspace.data, id);
+    requireScreen(workspace.data, id);
     if (action === 'approve') {
       if (record.screen && record.screen !== id)
         fail('Another screen already used this code.', 409);
