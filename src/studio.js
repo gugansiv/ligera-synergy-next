@@ -848,7 +848,7 @@ async function editProfile(id) {
   const version = self ? user.version : accountList.version;
   let photoEditor=null;
   const fields =
-    (self?'<section class="profile-photo"><div class="profile-photo-preview" data-avatar-preview aria-label="Profile photo preview"></div><div class="profile-photo-controls"><strong>Profile photo</strong><label class="profile-photo-upload">Choose photo<input type="file" data-avatar-file accept="image/jpeg,image/png,image/webp"></label><button type="button" class="quiet" data-avatar-remove>Remove photo</button><small>JPG, PNG or WebP · up to 10 MB. Automatically cropped to a square.</small><p data-avatar-status role="status"></p></div></section>':'')+
+    (self?'<section class="profile-photo"><div class="profile-photo-preview" data-avatar-preview aria-label="Profile photo preview"></div><div class="profile-photo-controls"><strong>Profile photo</strong><label class="profile-photo-upload">Choose photo<input type="file" data-avatar-file accept="image/*,.heic,.heif"></label><button type="button" class="quiet" data-avatar-remove>Remove photo</button><small>Select a photo from your device. Crop and adjust it before saving.</small><p data-avatar-status role="status" aria-live="polite"></p></div></section><section class="avatar-crop" data-avatar-crop hidden><h3>Adjust your profile photo</h3><p>Drag the photo to reposition it. Zoom in or out to fit the circle.</p><div class="avatar-crop-stage"><canvas width="320" height="320" aria-label="Photo crop preview"></canvas></div><label>Zoom <output data-crop-level>1.0×</output><input type="range" min="1" max="4" step="0.05" value="1" data-crop-zoom></label><details><summary>Fine adjustment</summary><label>Horizontal position<input type="range" min="0" max="100" step="0.1" value="50" data-crop-x></label><label>Vertical position<input type="range" min="0" max="100" step="0.1" value="50" data-crop-y></label></details><div class="avatar-crop-actions"><button type="button" class="quiet" data-crop-reset>Reset</button><button type="button" class="quiet" data-crop-cancel>Cancel</button><button type="button" data-crop-use>Use photo</button></div></section>':'')+
     label(
       'Sign-in username',
       '<input name="username" minlength="3" maxlength="64" autocapitalize="none" value="' +
@@ -871,7 +871,7 @@ async function editProfile(id) {
   form(self ? 'My profile' : 'Edit account', fields, 'Save changes', async (fd) => {
     const data = Object.fromEntries(fd);
     if (self) {
-      if(photoEditor?.busy)throw Error('Please finish preparing your photo before saving.');
+      if(photoEditor?.busy)throw Error('Finish cropping your photo using Use photo, or cancel the crop before saving.');
       if(photoEditor?.changed)data.avatar=photoEditor.photo;
       const result = await api('profile', { ...data, version });
       token = result.token;
