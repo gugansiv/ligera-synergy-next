@@ -12,7 +12,7 @@ import {
   canPlay,
   playableFeed,
 } from './offline.js';
-import { layouts, zones, displayGrid, playerGeometry } from '../lib/presentation.js';
+import { layouts, zones, displayGrid, playerGeometry, playerStageSize } from '../lib/presentation.js';
 import { cleanCalibration, calibratedDisplay, readCalibration, writeCalibration } from '../lib/display-calibration.js';
 import QRCode from 'qrcode';
 import { renderWeather } from './weather-widget.js';
@@ -104,6 +104,9 @@ function applyGeometry() {
   const transform = 'translate(-50%,-50%) rotate(' + geometry.rotation + 'deg)';
   stage.classList.toggle('sideways', geometry.sideways);
   stage.dataset.orientation = geometry.fillViewport ? 'auto' : geometry.orientation;
+  const size = playerStageSize(geometry, window.innerWidth, window.innerHeight);
+  stage.style.setProperty('--logical-width', size.width + 'px');
+  stage.style.setProperty('--logical-height', size.height + 'px');
   stage.style.transform = transform;
   fit = effective.fit || 'cover';
   stage.querySelectorAll('.zone img,.zone video').forEach(el => {el.style.objectFit = fit;});
