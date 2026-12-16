@@ -34,7 +34,8 @@ import {
   profile,
 } from '../lib/accounts.js';
 import { admin, screenKey, device, sign } from '../lib/auth.js';
-import { empty, currentList, fail, types } from '../lib/model.js';
+import { empty, activePlaylist, fail, types } from '../lib/model.js';
+import { playlistActive } from '../lib/playlist-timing.js';
 
 async function read(path) {
   const r = await get(path, { access: 'private', useCache: false });
@@ -333,8 +334,8 @@ export default async function handler(req, res) {
             'This screen is paired to another player. Revoke the old link in Studio to switch devices.'
           )
         );
-      const list = data.playlists.find((p) => p.id === currentList(sc));
       const now = new Date();
+      const list = activePlaylist(sc,data.playlists,now);
       const today = localDate(now);
       const broadcast = activeBroadcast(data, sc.id, now.getTime());
       const usable = new Set(
@@ -346,7 +347,10 @@ export default async function handler(req, res) {
         ...(list?.display || { layout: '1', fit: 'cover', rotate: 0 }),
         ...(list?.loop === false ? { loop: false } : {}),
       };
-      const ad = data.playlists.find((p) => p.id === display.ad);
+      const ad = data.playlists.find((p) => p.id === display.ad && playlistActive(p,now));
+      const mainRules=list?.validity?[list.validity]:[];
+      const adRules=[...mainRules,...(ad?.validity?[ad.validity]:[])];
+      const withRules=(item,rules)=>({...item,...(rules.length?{playlistRules:rules}:{})});
       const byId = new Map(data.assets.map((a) => [a.id, a]));
       const describe = async (id) => {
         const a = byId.get(id);
@@ -363,9 +367,9 @@ export default async function handler(req, res) {
         };
       };
       const enabled = (i) => usable.has(i.asset) && eligible(i, sc.id, now);
-      const advertsInDate = (ad?.items || []).filter(enabled);
+      const advertsInDate = (ad?.items || []).filter(enabled).map(i=>withRules(i,adRules));
       const slots = arrangeAdverts(
-        (list?.items || []).filter(enabled),
+        (list?.items || []).filter(enabled).map(i=>withRules(i,mainRules)),
         advertsInDate.map((i) => ({ ...i, advert: true })),
         display.every
       );
@@ -394,7 +398,7 @@ export default async function handler(req, res) {
       const regions = Object.fromEntries(
         ['side', 'bottom', 'logo']
           .filter((z) => assets.has(display[z]))
-          .map((z) => [z, assets.get(display[z])])
+          .map((z) => [z, withRules(assets.get(display[z]),mainRules)])
       );
       return res.json({
         broadcast,
