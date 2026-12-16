@@ -15,6 +15,7 @@ import { arrangeAdverts, zones, defaultPlaybackDisplay } from '../lib/presentati
 import { createHash, randomUUID } from 'node:crypto';
 import { get, head, issueSignedToken, presignUrl } from '../lib/storage.js';
 import { handleUpload, generateClientTokenFromReadWriteToken } from '@vercel/blob/client';
+import { oracleConfigured, oracleURL, oracleHead } from '../lib/oracle-media.js';
 import { may, requiredAccess } from '../lib/access.js';
 import {
   requireAccess,
@@ -55,6 +56,9 @@ async function mediaURL(pathname) {
     delegation = await issueSignedToken({ operations: ['get'], validUntil: Date.now() + 3600000 });
   return (await presignUrl(delegation, { operation: 'get', access: 'private', pathname }))
     .presignedUrl;
+}
+async function assetURL(asset) {
+  return asset.storage === 'oracle' ? oracleURL('GET',asset.path,asset.mime,0,3600) : asset.url || await mediaURL(asset.path);
 }
 const getOnly = ['GET'],
   postOnly = ['POST'],
@@ -145,6 +149,7 @@ export default async function handler(req, res) {
         databaseConfigured: Boolean(process.env.DATABASE_URL),
         storageConfigured: Boolean(process.env.BLOB_READ_WRITE_TOKEN),
         publicMediaConfigured: Boolean(process.env.SIGNAGE_MEDIA_READ_WRITE_TOKEN),
+        oracleMediaConfigured: oracleConfigured(),
         weatherConfigured: Boolean(process.env.WEATHER_API_KEY),
       });
     if (route === 'session' || route === 'admin-session') {
@@ -187,12 +192,13 @@ export default async function handler(req, res) {
     if (route === 'upload' && method === 'POST') {
       const ctx = await authorize(req);
       requireAccess(ctx, 'media');
-      const token = ctx.studio === home ? publicMediaToken() : process.env.BLOB_READ_WRITE_TOKEN?.trim();
-      if (!token) fail('Private media storage is not configured.', 503);
       if (b.action === 'authorize') {
         if (!validMedia(ctx.studio, b.pathname)) fail('Invalid media path.');
         if (!Object.hasOwn(types, b.mime) || !b.pathname.endsWith('.' + types[b.mime])) fail('Unsupported file content type.', 415);
         if (!Number.isSafeInteger(b.size) || b.size <= 0 || b.size > 250 * 1024 * 1024) fail('File exceeds the upload size limit.', 413);
+        if (oracleConfigured()) return res.json({provider:'oracle',uploadUrl:oracleURL('PUT',b.pathname,b.mime,b.size,1800)});
+        const token = ctx.studio === home ? publicMediaToken() : process.env.BLOB_READ_WRITE_TOKEN?.trim();
+        if (!token) fail('Private media storage is not configured.',503);
         try {
           const clientToken = await generateClientTokenFromReadWriteToken({token, pathname:b.pathname, allowedContentTypes:[b.mime], maximumSizeInBytes:b.size, addRandomSuffix:false, allowOverwrite:false, validUntil:Date.now()+30*60*1000});
           return res.json({clientToken});
@@ -204,6 +210,8 @@ export default async function handler(req, res) {
           fail('Media storage authorization temporarily failed.', 502);
         }
       }
+      const token = ctx.studio === home ? publicMediaToken() : process.env.BLOB_READ_WRITE_TOKEN?.trim();
+      if (!token) fail('Private media storage is not configured.',503);
       const out = await handleUpload({
         token,
         request: req,
@@ -289,14 +297,18 @@ export default async function handler(req, res) {
       let uploadedMedia;
       if (b.action === 'asset') {
         if (!validMedia(studio, b.path)) fail('Invalid file.');
-        uploadedMedia = await head(b.path, {
+        if (b.storage !== undefined && b.storage !== 'oracle') fail('Invalid media storage provider.');
+        uploadedMedia = b.storage === 'oracle' ? await oracleHead(b.path,b.mime) : await head(b.path, {
           token: studio === home ? publicMediaToken() : process.env.BLOB_READ_WRITE_TOKEN,
         });
         if (uploadedMedia.pathname !== b.path || uploadedMedia.contentType !== b.mime)
           fail('File type does not match the upload.');
       }
       const result = applyCommand(data, b, screenId || randomUUID(), ctx);
-      if (uploadedMedia && studio === home)
+      if (uploadedMedia && b.storage === 'oracle') {
+        const asset=data.assets.find((a)=>a.path===b.path);
+        asset.storage='oracle'; delete asset.url;
+      } else if (uploadedMedia && studio === home)
         data.assets.find((a) => a.path === b.path).url = uploadedMedia.url;
       try {
         await writeSnapshot(path, data, state);
@@ -318,7 +330,7 @@ export default async function handler(req, res) {
       return res.json(
         asset.mime === 'text/plain'
           ? { text: asset.text }
-          : { url: asset.url || (await mediaURL(asset.path)) }
+          : { url: await assetURL(asset) }
       );
     }
     if (route === 'played' && method === 'POST') {
@@ -391,7 +403,7 @@ export default async function handler(req, res) {
           mime: a.mime,
           ...(a.mime === 'text/plain'
             ? { text: a.text }
-            : { url: a.url || (await mediaURL(a.path)) }),
+            : { url: await assetURL(a) }),
         };
       };
       const enabled = (i) => usable.has(i.asset) && eligible(i, sc.id, now);
