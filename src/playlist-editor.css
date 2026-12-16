@@ -79,6 +79,6 @@
 #modal .pe-pick-info strong{white-space:normal;overflow-wrap:anywhere}
 #modal .pe-select-label{justify-content:center;min-height:36px;cursor:pointer}
 #modal .pe-select-label input{width:18px;height:18px;cursor:pointer}
-#modal .pe-track-top [data-remove]{font-size:11px;color:#ffb4ad;white-space:nowrap}
+#modal .pe-track-top [data-remove]{display:grid;place-items:center;flex:0 0 32px;width:32px;height:32px;min-width:32px;padding:0;font-size:21px;line-height:1;color:#ffb4ad;border-radius:8px;white-space:nowrap}
 #modal .pe-track-top [data-remove]:hover{background:#502e30;border-color:#a85e60}
 @media(max-width:420px){#modal .pe-pick{grid-template-columns:52px minmax(0,1fr) 32px}}
