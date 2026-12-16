@@ -1218,24 +1218,42 @@ async function act(action, id, kind) {
     const generation = sessionGeneration;
     const studio = state.studio || 'cafe';
     const tenant = studio === 'cafe' ? '' : studio;
+    const providers = new Map();
     const isCurrent = () => generation === sessionGeneration && token && (state?.studio || 'cafe') === studio && !state?.platformOnly;
     return mediaUpload({
       dialog, modal, body, isCurrent,
       scope: tenant ? 'Private business media' : 'Public display media',
       setWorking: value => {working = value;},
-      transfer: async (file, progress) => {
+      transfer: async (file, progress, retryAuthorization) => {
         if (!isCurrent()) throw Error('Session or business changed.');
         const path = 'media/' + (tenant ? tenant + '/' : '') + crypto.randomUUID() + '.' + types[file.type];
-        const { upload } = await import('@vercel/blob/client');
+        const authorization = await retryAuthorization(() => api('upload', {action:'authorize', pathname:path, mime:file.type, size:file.size}, studio));
         if (!isCurrent()) throw Error('Session or business changed.');
-        await upload(path, file, {
+        if (authorization.provider === 'oracle') {
+          const url = new URL(authorization.uploadUrl);
+          if (url.protocol !== 'https:') throw Error('Storage configuration unavailable.');
+          await new Promise((resolve,reject)=>{
+            const xhr=new XMLHttpRequest();
+            xhr.open('PUT',url.href);
+            xhr.timeout=30*60*1000;
+            xhr.setRequestHeader('Content-Type',file.type);
+            xhr.upload.onprogress=e=>{if(e.lengthComputable)progress(e.loaded/e.total*100);};
+            xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve():reject(Object.assign(Error(xhr.status===507?'Storage capacity exhausted.':'Oracle media transfer failed.'),{status:xhr.status}));
+            xhr.onerror=()=>reject(Error('Network connection interrupted.'));
+            xhr.ontimeout=()=>reject(Error('Upload timed out.'));
+            xhr.send(file);
+          });
+          providers.set(path,'oracle');
+          return path;
+        }
+        const { clientToken } = authorization;
+        if (!clientToken) throw Error('Storage authorization unavailable.');
+        const { put } = await import('@vercel/blob/client');
+        if (!isCurrent()) throw Error('Session or business changed.');
+        await put(path, file, {
           access: tenant ? 'private' : 'public',
-          handleUploadUrl: '/api/upload',
-          headers: {
-            'x-studio-browser': '1',
-            'x-access-token': token === 'browser' ? '' : token,
-            'x-studio': studio,
-          },
+          token: clientToken,
+          contentType: file.type,
           multipart: file.size > 5 * 1024 * 1024,
           onUploadProgress: p => progress(p.percentage),
         });
@@ -1248,7 +1266,7 @@ async function act(action, id, kind) {
           if (!isCurrent()) throw Error('Session or business changed.');
           if (current.assets.some(a=>a.path===path)) return;
           try {
-            await api('workspace', {action:'asset',name:file.name.slice(0,100),mime:file.type,path,version:current.version},studio);
+            await api('workspace', {action:'asset',name:file.name.slice(0,100),mime:file.type,path,version:current.version,...(providers.has(path)?{storage:providers.get(path)}:{})},studio);
             return;
           } catch (e) {if (e.status!==409||attempt) throw e;}
         }
