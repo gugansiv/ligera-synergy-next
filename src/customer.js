@@ -1,7 +1,7 @@
 import { playlistEditor } from './playlist-editor.js';
 import { eligible, estimatedCost, localDate, activeBroadcast } from '../lib/playback.js';
 import { layouts, zones, activeRule } from '../lib/presentation.js';
-import { currentList } from '../lib/model.js';
+import { activePlaylist } from '../lib/model.js';
 import './customer.css';
 
 export function customer({
@@ -84,7 +84,7 @@ export function customer({
       );
     }
     const alert = activeBroadcast(state, sc.id);
-    const p = list(currentList(sc));
+    const p = activePlaylist(sc,playlists,now);
     return (
       '<div class="still ' +
       (seen(sc) === 'Online' ? '' : 'dim') +
