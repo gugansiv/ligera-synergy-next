@@ -7,7 +7,6 @@ import { requestJSON, latestRequest } from './network.js';
 import { hostingPage } from './hosting.js';
 import { infrastructurePage } from './infrastructure.js';
 import { showPlanner } from './planner.js';
-import { supportPage } from './support.js';
 import { attachCamera } from './pair-camera.js';
 import { studioOrigin } from './studio-origin.js';
 import { businessCRM } from './crm.js';
@@ -40,7 +39,6 @@ function notice(t) {
     if (error) error.textContent = t;
   }
 }
-let stopSupport;
 const beginRefresh = latestRequest();
 let sessionGeneration = 0;
 function loggedOut() {
@@ -52,8 +50,6 @@ function loggedOut() {
   sessionStorage.removeItem('studioPage');
   sessionStorage.removeItem('openStudioOnce');
   $('#restore-session').hidden = true;
-  stopSupport?.();
-  stopSupport = null;
   panel.replaceChildren();
   sessionStorage.removeItem('selectedStudio');
   state = null;
@@ -126,10 +122,6 @@ async function refresh() {
   $('#restore-session').hidden = true;
   $('#login').hidden = true;
   $('#studio').hidden = false;
-  if (location.hash === '#support') {
-    tab = 'Support';
-    history.replaceState(null, '', location.pathname);
-  }
   if (state.platformOnly && (quickPair || scannedCode)) {
     quickPair = false;
     scannedCode = null;
@@ -228,20 +220,11 @@ const options = (list, v) =>
     .join('');
 const listName = (id) => state.playlists.find((x) => x.id === id)?.name || 'Unassigned';
 const seen = (sc) =>
-  sc.licensed === false
-    ? {
-        pending: 'Pending approval',
-        issued: 'Key ready',
-        expired: 'Key expired',
-        rejected: 'Request declined',
-        revoked: 'Licence revoked',
-      }[sc.licenceStatus] || 'Licence required'
-    : !sc.lastSeen
+  !sc.lastSeen
       ? 'Awaiting player'
       : Date.now() - sc.lastSeen < 360000
         ? 'Online'
         : 'Offline';
-let openTicket;
 let accountList = null;
 const sections = [
   'Overview',
@@ -252,10 +235,8 @@ const sections = [
   'Campaign planner',
   'Layouts',
   'Broadcast',
-  'Licences',
   'Reports',
   'Setup',
-  'Support',
 ];
 const paths = {
   Layouts: 'M3 4h18v16H3z M3 15h18 M14 4v11',
@@ -327,13 +308,7 @@ function screenCard(sc, studio) {
     '">' +
     esc(contact) +
     '</dd></div></dl><div class="display-actions">' +
-    (sc.licensed === false
-      ? sc.licenceStatus === 'issued'
-        ? btn('activateScreen', 'Enter licence key', sc.id)
-        : ['revoked', 'rejected'].includes(sc.licenceStatus)
-          ? btn('requestScreen', 'Request again', sc.id)
-          : btn('paymentTicket', 'Payment ticket', sc.id)
-      : btn('program', 'Assign playlist', sc.id) + btn('pair', 'Player link', sc.id)) +
+    btn('program', 'Assign playlist', sc.id) + btn('pair', 'Player link', sc.id) +
     more('screen', sc.id) +
     '</div></article>'
   );
@@ -345,8 +320,6 @@ function customerTools() {
   return customer({ state, api, esc, options, save, form, dialog, seen, btn, panel, notice });
 }
 function draw(dashboard) {
-  stopSupport?.();
-  stopSupport = null;
   const ui = workspaceViews({ state, esc, btn, more, seen, listName, currentList });
   const platformTabs = ['Dashboard', 'Businesses', 'Contacts', 'Activity', 'Hosting & usage', 'Infrastructure'];
   const sectionNames = {
@@ -354,9 +327,9 @@ function draw(dashboard) {
     Businesses: 'Businesses',
     Overview: 'Studio overview',
   };
-  if (state.platformOnly && tab !== 'Support' && !platformTabs.includes(tab)) tab = 'Dashboard';
+  if (state.platformOnly && !platformTabs.includes(tab)) tab = 'Dashboard';
   const allowedTabs = state.platformOnly
-    ? [...platformTabs, 'Support']
+    ? platformTabs
     : state.global
       ? [...platformTabs, ...sections, 'Accounts']
       : state.role === 'owner'
@@ -424,26 +397,6 @@ function draw(dashboard) {
     });
     return;
   }
-  if (tab === 'Support') {
-    stopSupport = supportPage({
-      panel,
-      state,
-      api,
-      esc,
-      form,
-      label,
-      modal,
-      notice,
-      openTicket,
-      goToScreens: async (studio) => {
-        if (state.global && studio !== state.studio) return act('openStudio', studio);
-        tab = 'Screens';
-        await refresh();
-      },
-    });
-    openTicket = null;
-    return;
-  }
   if (state.global && tab === 'Infrastructure') {
     infrastructurePage({ panel, api, esc });
     return;
@@ -461,7 +414,6 @@ function draw(dashboard) {
   const studio = customerTools();
   if (tab === 'Broadcast') return studio.broadcast();
   if (tab === 'Layouts') return studio.designer();
-  if (tab === 'Licences') return studio.licenses();
   if (tab === 'Overview') {
     const cards =
       state.screens.map((sc) => screenCard(sc, studio)).join('') ||
@@ -513,7 +465,6 @@ function draw(dashboard) {
       '<div class="displays">' +
       cards +
       '</div><section id="daily"></section>' +
-      (owner ? studio.pricing() : '') +
       '<details class="box health-detail"><summary>Screen health and locations</summary>' +
       ui.insights() +
       '</details>';
@@ -611,20 +562,17 @@ function pairingFields(code, required) {
   );
 }
 function registerScreen(code = '') {
-  const extra = !(state.licence?.freeAvailable ?? !state.screens.length);
   const registrationId = crypto.randomUUID();
   let savedId = null;
   const fields =
     label('Screen name', field('name')) +
     label('Location', field('location', 'Café')) +
-    (extra
-      ? '<p>Additional screen · £2/month. This sends a request to platform support. Wait for the payment link in Support. Playback requires verified payment and approval or an activation key.</p>'
-      : '<p>To connect now, scan the QR code on the TV or enter its code. Leave it blank to pair later.</p>' +
-        pairingFields(code, false));
+    '<p>To connect now, scan the QR code on the TV or enter its code. Leave it blank to pair later.</p>' +
+    pairingFields(code, false);
   form(
-    extra ? 'Request an extra screen' : 'Register a screen',
+    'Register a screen',
     fields,
-    extra ? 'Send request' : 'Register screen',
+    'Register screen',
     async (fd) => {
       const tvCode = String(fd.get('code') || '').trim();
       if (!savedId) {
@@ -636,16 +584,6 @@ function registerScreen(code = '') {
           location: fd.get('location'),
           version: state.version,
         });
-        if (result.pending) {
-          modal.close();
-          await refresh();
-          notice(
-            result.ticket
-              ? 'Request sent. Check Support for your payment link.'
-              : 'Request saved. Open the payment ticket from Screens to retry ticket creation.'
-          );
-          return;
-        }
         savedId = result.screen;
         const editor = $('#editor');
         editor.elements.name.readOnly = true;
@@ -668,19 +606,16 @@ function registerScreen(code = '') {
       notice(tvCode ? 'Screen registered and paired.' : 'Screen registered.');
     }
   );
-  if (!extra) releaseCamera = attachCamera($('#editor'), studioOrigin);
+  releaseCamera = attachCamera($('#editor'), studioOrigin);
 }
 function pairForm(code = '', target = null) {
   if (!state.screens.length) return registerScreen(code);
-  if (!state.screens.some((s) => s.licensed !== false))
-    return notice('Waiting for platform approval.');
-  if (target?.licensed === false) return notice('This screen needs an additional licence.');
   const selection = target
     ? '<p>Screen <strong>' + esc(target.name) + '</strong> · ' + esc(target.location || '') + '</p>'
     : label(
         'Screen',
         '<select name="screen">' +
-          options(state.screens.filter((s) => s.licensed !== false)) +
+          options(state.screens) +
           '</select>'
       );
   const fields =
@@ -972,12 +907,6 @@ function changeAdminPassword() {
     input('currentPassword', 'Current password', true) +
     input('newPassword', 'New password (15–256 characters)') +
     input('confirmPassword', 'Confirm new password') +
-    (state.adminMfaRequired
-      ? label(
-          'Authenticator code',
-          '<input name="code" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code">'
-        )
-      : '') +
     '<p>Changing your password signs you out of all Ligera Synergy administrator sessions, including this one. Business accounts and displays stay connected.</p>';
   form('Change administrator password', fields, 'Change password and sign out', async (fd) => {
     if (fd.get('newPassword') !== fd.get('confirmPassword')) {
@@ -995,111 +924,6 @@ function changeAdminPassword() {
   $('#editor').elements.currentPassword.focus();
 }
 async function act(action, id, kind) {
-  if (['licence', 'activateScreen', 'requestScreen', 'paymentTicket'].includes(action)) {
-    const original = state;
-    const sc = original.screens.find((s) => s.id === id);
-    if (!sc) return;
-    if (action === 'paymentTicket') {
-      const ticket = await api('support', { action: 'screenTicket', screenId: id });
-      openTicket = { id: ticket.id, studio: original.studio };
-      tab = 'Support';
-      draw();
-      return;
-    }
-    if (action === 'activateScreen')
-      return form(
-        'Activate · ' + sc.name,
-        '<p>Enter the one-time key from Support for this screen.</p>' +
-          label(
-            'Licence key',
-            '<input required name="key" maxlength="64" autocomplete="off" spellcheck="false">'
-          ),
-        'Activate screen',
-        async (fd) => {
-          await save({ action, id, key: fd.get('key') }, original);
-          notice('Screen approved. You can now pair the player.');
-        }
-      );
-    if (action === 'requestScreen')
-      return form(
-        'Request again · ' + sc.name,
-        '<p>Request platform approval for this screen at £2/month.</p>',
-        'Send request',
-        async () => {
-          const result = await api('workspace', { action, id, version: original.version });
-          modal.close();
-          await refresh();
-          notice(
-            result.ticket
-              ? 'Request sent to Support.'
-              : 'Request saved. Open the payment ticket from Screens.'
-          );
-        }
-      );
-    if (!original.global) return;
-    const approved = sc.licenceStatus === 'approved';
-    const choices = approved
-      ? [['revoke', 'Revoke licence and pause playback']]
-      : [
-          ['approve', 'Approve this screen'],
-          ['issue', 'Issue a one-time key'],
-          ['reject', 'Decline request'],
-        ];
-    return form(
-      'Review · ' + sc.name,
-      '<p>' +
-        esc(original.business) +
-        ' · ' +
-        esc(sc.location) +
-        ' · Ref ' +
-        esc(id.slice(-8)) +
-        ' · £2/month</p>' +
-        label(
-          'Decision',
-          '<select name="decision">' +
-            choices
-              .map(([value, title]) => '<option value="' + value + '">' + title + '</option>')
-              .join('') +
-            '</select>'
-        ) +
-        (approved
-          ? ''
-          : '<p>Check the payment account before approving or issuing a key. A replacement key cancels the previous one.</p><label><input type="checkbox" name="verified"> I verified receipt of payment for this screen</label>'),
-      'Confirm decision',
-      async (fd) => {
-        const result = await api('workspace', {
-          action,
-          id,
-          decision: fd.get('decision'),
-          paymentVerified: fd.has('verified'),
-          version: original.version,
-        });
-        if (result.key) {
-          dialog(
-            'Activation key · ' + sc.name,
-            '<p>Share this key in the correct business’s Support ticket. It is shown once and expires in seven days.</p>' +
-              label(
-                'One-time key',
-                '<input readonly id="one-time-key" value="' + esc(result.key) + '">'
-              ) +
-              '<button id="copy-key">Copy key</button>'
-          );
-          $('#copy-key').onclick = async () => {
-            const el = $('#one-time-key');
-            el.select();
-            try {
-              await navigator.clipboard.writeText(el.value);
-              $('#copy-key').textContent = 'Copied';
-            } catch {
-              notice('Key selected. Use Copy.');
-            }
-          };
-        } else modal.close();
-        await refresh();
-        if (!result.key) notice('Screen licence updated.');
-      }
-    );
-  }
   if (action === 'customerPassword' && !state.global) return customerPassword(await api('profile'));
   if (action === 'adminPassword' && state.global) return changeAdminPassword();
   if (action === 'wifi' && state.wifiKey)
@@ -1521,7 +1345,7 @@ $('#logout').onclick = async () => {
 $('#tour-open').onclick = () => {
   dialog(
     'Explore Signage Studio',
-    '<ol class="studio-tour"><li><strong>Build a campaign</strong><p>Upload your images and videos, then arrange them in a playlist.</p></li><li><strong>Schedule your displays</strong><p>Assign a playlist to a screen or group. Use the campaign planner to check each location before a promotion starts.</p></li><li><strong>Review playback</strong><p>See which displays are online and review reported playback events.</p></li></ol><button type="button" id="tour-create">Create your own studio</button> <a href="/support">Contact support</a>'
+    '<ol class="studio-tour"><li><strong>Build a campaign</strong><p>Upload your images and videos, then arrange them in a playlist.</p></li><li><strong>Schedule your displays</strong><p>Assign a playlist to a screen or group. Use the campaign planner to check each location before a promotion starts.</p></li><li><strong>Review playback</strong><p>See which displays are online and review reported playback events.</p></li></ol><button type="button" id="tour-create">Create your own studio</button>'
   );
   $('#tour-create').onclick = () => $('#register-open').click();
 };
@@ -1595,7 +1419,7 @@ async function restoreSession() {
   }
 }
 $('#restore-retry').onclick = restoreSession;
-if (token) restoreSession();
+if (location.pathname === '/admin/infrastructure' && !token) {sessionStorage.setItem('infrastructureReturn','1');location.replace('/admin');} else if (token) restoreSession();
 let refreshing = false,
   nextRefresh = 0,
   refreshFailures = 0;
