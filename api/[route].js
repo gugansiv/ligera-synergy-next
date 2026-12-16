@@ -16,6 +16,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { get, head, issueSignedToken, presignUrl } from '../lib/storage.js';
 import { handleUpload } from '@vercel/blob/client';
 import { windowsConfig, windowsURL, windowsHead, windowsWriteEnabled, MAX_MEDIA, mediaLocation } from '../lib/windows-media.js';
+import { windowsFreshEnabled, prepareWindowsWorkspace, visibleWorkspace } from '../lib/windows-fresh.js';
 import { may, requiredAccess } from '../lib/access.js';
 import {
   requireAccess,
@@ -58,6 +59,7 @@ async function mediaURL(pathname) {
     .presignedUrl;
 }
 async function assetURL(asset) {
+  if(windowsFreshEnabled()&&asset.storage!=='windows'&&(/^(image|video)\//.test(asset.mime)||asset.path?.startsWith('media/')))fail('Legacy media is no longer active.',410);
   return asset.storage === 'windows' ? windowsURL('GET',asset.path,asset.mime,0,1800) : asset.url || await mediaURL(asset.path);
 }
 const getOnly = ['GET'],
@@ -143,6 +145,7 @@ export default async function handler(req, res) {
     }
     if (route === 'media-migration') {
       if (admin(req) !== 'admin') fail('Platform administrator access required.',403);
+      if (windowsFreshEnabled()) fail('Fresh Windows media mode: no Blob migration.',410);
       const { migrateMedia } = await import('../lib/windows-migration.js');
       return res.json(await migrateMedia(req,{mediaURL}));
     }
@@ -155,6 +158,7 @@ export default async function handler(req, res) {
         service: 'signage',
         databaseConfigured: Boolean(process.env.DATABASE_URL),
         storageConfigured: Boolean(process.env.BLOB_READ_WRITE_TOKEN),
+        windowsMediaFresh: windowsFreshEnabled(),
         windowsMediaConfigured: Boolean(windowsConfig()),
         windowsMediaWriteEnabled: windowsWriteEnabled(),
         publicMediaConfigured: Boolean(process.env.SIGNAGE_MEDIA_READ_WRITE_TOKEN),
@@ -184,7 +188,7 @@ export default async function handler(req, res) {
     if (route === 'crm-dashboard' && method === 'GET') {
       const dir = await directory(req);
       const studios = await mapLimited(dir.studios, async (studio) => {
-        const workspace = (await read(workspacePath(studio.id)))?.data || empty();
+        const workspace = prepareWindowsWorkspace((await read(workspacePath(studio.id)))?.data || empty());
         return {
           ...studio,
           screens: workspace.screens.length,
@@ -251,7 +255,7 @@ export default async function handler(req, res) {
       route === 'workspace' && method === 'POST'
         ? await readForUpdate(path)
         : await cachedWorkspace(path);
-    const data = state?.data || empty();
+    const data = prepareWindowsWorkspace(state?.data || empty());
     if (route === 'workspace' && method === 'GET') {
       // Only the live views need a separate storage read for each display.
       const summary = req.query.summary === '1';
@@ -262,7 +266,8 @@ export default async function handler(req, res) {
             lastSeen: (await read('status/' + sc.id + '.json'))?.data.time || null,
           }));
       return res.json({
-        ...data,
+        ...visibleWorkspace(data),
+        mediaStorage: windowsWriteEnabled() ? 'windows' : 'blob',
         screens: screens.map(publicScreen),
         ...ctx,
         ...(summary && screens.length ? { deferredStatus: true } : {}),
@@ -337,7 +342,7 @@ export default async function handler(req, res) {
       const sc = data.screens.find((x) => x.id === b.screen);
       device(req, sc);
       await authorizePlayerStudio(studio);
-      const events = playbackEvents(b, data.assets);
+      const events = playbackEvents(b, [...data.assets,...(data.legacyMedia?.assets||[])]);
       const logPath = 'reports/' + sc.id + '.json',
         last = await readForUpdate(logPath),
         history = last?.data || { batches: [], events: [] };

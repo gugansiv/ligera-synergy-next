@@ -1221,7 +1221,7 @@ async function act(action, id, kind) {
     const isCurrent = () => generation === sessionGeneration && token && (state?.studio || 'cafe') === studio && !state?.platformOnly;
     return mediaUpload({
       dialog, modal, body, isCurrent,
-      scope: tenant ? 'Private business media' : 'Public display media',
+      scope: state.mediaStorage==='windows' ? 'Windows media storage' : tenant ? 'Private business media' : 'Public display media',
       setWorking: value => {working = value;},
       transfer: async (file, progress) => {
         if (!isCurrent()) throw Error('Session or business changed.');
