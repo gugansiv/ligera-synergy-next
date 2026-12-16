@@ -56,7 +56,7 @@ test('trusted code login requires enrollment, rejects replay and expires', async
   const result = await call({ action: 'confirm', ticket, code });
   const cookie = res['Set-Cookie'];
   assert.match(cookie, /Secure; HttpOnly; SameSite=Strict/);
-  await prepareBrowserSession({ headers }, res);
+  await prepareBrowserSession({ headers }, res, { issueSessionCookie: true });
   assert.equal(res.json(result).token, 'browser');
   assert.equal(res['Set-Cookie'].length, 2);
   headers.cookie = cookie.split(';')[0];
@@ -90,3 +90,4 @@ test('password rotation, origin and configured MFA are enforced', async () => {
   await call({ action: 'forget' });
   assert.match(res['Set-Cookie'], /Max-Age=0/);
 });
+

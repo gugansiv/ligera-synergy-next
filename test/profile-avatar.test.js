@@ -40,3 +40,4 @@ test('crop positioning and zoom keep the crop inside the original image',()=>{
  assert.deepEqual(cropRect(400,400,10,150,-10),{x:300,y:0,side:100});
  assert.throws(()=>cropRect(0,400));
 });
+

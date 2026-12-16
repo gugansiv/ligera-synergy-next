@@ -1226,6 +1226,20 @@ async function act(action, id, kind) {
       transfer: async (file, progress) => {
         if (!isCurrent()) throw Error('Session or business changed.');
         const path = 'media/' + (tenant ? tenant + '/' : '') + crypto.randomUUID() + '.' + types[file.type];
+        const target=await api('upload',{action:'authorize',pathname:path,mime:file.type,size:file.size},studio);
+        if(!isCurrent()) throw Error('Session or business changed.');
+        if(target.provider==='windows'){
+          await new Promise((resolve,reject)=>{
+            const xhr=new XMLHttpRequest();
+            xhr.open('PUT',target.uploadUrl,true);xhr.timeout=1800000;
+            xhr.setRequestHeader('Content-Type',file.type);
+            xhr.upload.onprogress=e=>{if(e.lengthComputable)progress(e.loaded/e.total*100)};
+            xhr.onload=()=>xhr.status===201?resolve():reject(Error('Windows media upload failed: '+xhr.status));
+            xhr.onerror=xhr.ontimeout=()=>reject(Error('Windows media storage is unavailable.'));
+            xhr.send(file);
+          });
+          return {path,storage:'windows'};
+        }
         const { upload } = await import('@vercel/blob/client');
         if (!isCurrent()) throw Error('Session or business changed.');
         await upload(path, file, {
@@ -1239,16 +1253,17 @@ async function act(action, id, kind) {
           multipart: file.size > 5 * 1024 * 1024,
           onUploadProgress: p => progress(p.percentage),
         });
-        return path;
+        return {path};
       },
-      commit: async (file, path) => {
+      commit: async (file, transferred) => {
+        const {path,storage}=transferred;
         for (let attempt=0;attempt<2;attempt++) {
           if (!isCurrent()) throw Error('Session or business changed.');
           const current = await api('workspace?summary=1', undefined, studio);
           if (!isCurrent()) throw Error('Session or business changed.');
           if (current.assets.some(a=>a.path===path)) return;
           try {
-            await api('workspace', {action:'asset',name:file.name.slice(0,100),mime:file.type,path,version:current.version},studio);
+            await api('workspace', {action:'asset',name:file.name.slice(0,100),mime:file.type,path,...(storage?{storage}:{}),version:current.version},studio);
             return;
           } catch (e) {if (e.status!==409||attempt) throw e;}
         }
@@ -1508,3 +1523,4 @@ setInterval(() => {
       });
   }
 }, 60000);
+

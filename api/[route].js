@@ -15,6 +15,7 @@ import { arrangeAdverts, zones, defaultPlaybackDisplay } from '../lib/presentati
 import { createHash, randomUUID } from 'node:crypto';
 import { get, head, issueSignedToken, presignUrl } from '../lib/storage.js';
 import { handleUpload } from '@vercel/blob/client';
+import { windowsConfig, windowsURL, windowsHead, windowsWriteEnabled, MAX_MEDIA, mediaLocation } from '../lib/windows-media.js';
 import { may, requiredAccess } from '../lib/access.js';
 import {
   requireAccess,
@@ -56,6 +57,9 @@ async function mediaURL(pathname) {
   return (await presignUrl(delegation, { operation: 'get', access: 'private', pathname }))
     .presignedUrl;
 }
+async function assetURL(asset) {
+  return asset.storage === 'windows' ? windowsURL('GET',asset.path,asset.mime,0,1800) : asset.url || await mediaURL(asset.path);
+}
 const getOnly = ['GET'],
   postOnly = ['POST'],
   both = ['GET', 'POST'];
@@ -69,6 +73,7 @@ const methods = {
   hosting: getOnly,
   infrastructure: both,
   'gateway-heartbeat': postOnly,
+  'media-migration': postOnly,
   'crm-dashboard': getOnly,
   'create-business': postOnly,
   studios: both,
@@ -116,6 +121,7 @@ export default async function handler(req, res) {
       return res.json(await heartbeat(req));
     }
     await prepareBrowserSession(req, res, {
+      issueSessionCookie: method === 'POST' && ['session', 'admin-session', 'register', 'profile'].includes(route),
       verify: ![
         'session',
         'admin-session',
@@ -135,6 +141,11 @@ export default async function handler(req, res) {
       const { infrastructure } = await import('../lib/infrastructure.js');
       return res.json(await infrastructure(req));
     }
+    if (route === 'media-migration') {
+      if (admin(req) !== 'admin') fail('Platform administrator access required.',403);
+      const { migrateMedia } = await import('../lib/windows-migration.js');
+      return res.json(await migrateMedia(req,{mediaURL}));
+    }
     if (route === 'hosting') {
       const { hosting } = await import('../lib/hosting.js');
       return res.json(await hosting(req));
@@ -144,6 +155,8 @@ export default async function handler(req, res) {
         service: 'signage',
         databaseConfigured: Boolean(process.env.DATABASE_URL),
         storageConfigured: Boolean(process.env.BLOB_READ_WRITE_TOKEN),
+        windowsMediaConfigured: Boolean(windowsConfig()),
+        windowsMediaWriteEnabled: windowsWriteEnabled(),
         publicMediaConfigured: Boolean(process.env.SIGNAGE_MEDIA_READ_WRITE_TOKEN),
         weatherConfigured: Boolean(process.env.WEATHER_API_KEY),
       });
@@ -187,6 +200,14 @@ export default async function handler(req, res) {
     if (route === 'upload' && method === 'POST') {
       const ctx = await authorize(req);
       requireAccess(ctx, 'media');
+      if (b.action === 'authorize') {
+        if (!validMedia(ctx.studio,b.pathname) || mediaLocation(b.pathname)!==b.mime ||
+            !Number.isSafeInteger(b.size)||b.size<1||b.size>MAX_MEDIA) fail('Invalid media upload.');
+        if (!windowsWriteEnabled()) return res.json({provider:'blob'});
+        if(!windowsConfig()) fail('Windows media storage is unavailable.',503);
+        return res.json({provider:'windows',uploadUrl:windowsURL('PUT',b.pathname,b.mime,b.size)});
+      }
+      if (windowsWriteEnabled()) fail('Update Studio to use Windows media uploads.',409);
       const out = await handleUpload({
         token: ctx.studio === home ? publicMediaToken() : process.env.BLOB_READ_WRITE_TOKEN,
         request: req,
@@ -270,16 +291,24 @@ export default async function handler(req, res) {
       if (b.version !== (state?.etag || 'new'))
         fail('Another edit was saved. Refresh and try again.', 409);
       let uploadedMedia;
+      if (b.action==='asset' && data.assets.some(a=>a.path===b.path)) fail('Media already registered.',409);
       if (b.action === 'asset') {
         if (!validMedia(studio, b.path)) fail('Invalid file.');
-        uploadedMedia = await head(b.path, {
+        if(b.storage!==undefined && b.storage!=='windows') fail('Invalid media storage provider.');
+        if(windowsWriteEnabled()&&b.storage!=='windows') fail('New media must use Windows storage.',409);
+        if(b.storage==='windows'&&!windowsConfig()) fail('Windows media storage is unavailable.',503);
+        uploadedMedia = b.storage==='windows' ? await windowsHead(b.path,b.mime) : await head(b.path, {
           token: studio === home ? publicMediaToken() : process.env.BLOB_READ_WRITE_TOKEN,
         });
         if (uploadedMedia.pathname !== b.path || uploadedMedia.contentType !== b.mime)
           fail('File type does not match the upload.');
       }
       const result = applyCommand(data, b, screenId || randomUUID(), ctx);
-      if (uploadedMedia && studio === home)
+      if (uploadedMedia && b.storage === 'windows') {
+        const asset=data.assets.find(a=>a.path===b.path);
+        if(asset.storage!=='windows'&&asset.url) fail('Use migration to switch an existing Blob asset.',409);
+        asset.storage='windows';
+      } else if (uploadedMedia && studio === home)
         data.assets.find((a) => a.path === b.path).url = uploadedMedia.url;
       try {
         await writeSnapshot(path, data, state);
@@ -301,7 +330,7 @@ export default async function handler(req, res) {
       return res.json(
         asset.mime === 'text/plain'
           ? { text: asset.text }
-          : { url: asset.url || (await mediaURL(asset.path)) }
+          : { url: await assetURL(asset) }
       );
     }
     if (route === 'played' && method === 'POST') {
@@ -374,7 +403,7 @@ export default async function handler(req, res) {
           mime: a.mime,
           ...(a.mime === 'text/plain'
             ? { text: a.text }
-            : { url: a.url || (await mediaURL(a.path)) }),
+            : { url: await assetURL(a) }),
         };
       };
       const enabled = (i) => usable.has(i.asset) && eligible(i, sc.id, now);
@@ -399,7 +428,7 @@ export default async function handler(req, res) {
         )
         .digest('base64url');
       // Refresh temporary media links before the minimum remaining delegation lifetime.
-      const period = sources.some((a) => a.path && !a.url) ? Math.floor(Date.now() / 180000) : 0;
+      const period = sources.some((a) => a.path && (!a.url || a.storage==='windows')) ? Math.floor(Date.now() / 180000) : 0;
       const version = revision + '.' + period + '.' + (broadcast?.id || '-') + ((display.weather||display.widgets?.news)?'.w'+Math.floor(Date.now()/900000):'');
       res.setHeader('X-Feed-Version', version);
       if (req.headers['x-feed-version'] === version) return res.status(204).end();
@@ -434,3 +463,4 @@ export default async function handler(req, res) {
     return sendError(res, e, 'Storage operation failed. Check the project storage connection.');
   }
 }
+
