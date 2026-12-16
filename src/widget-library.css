@@ -1,0 +1,48 @@
+.widget-library{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.widget-library .widget-choice{position:relative;display:grid;justify-items:center;align-content:center;gap:5px;min-height:92px;min-width:0;padding:9px 4px;margin:0;white-space:normal;text-align:center;line-height:1.2}
+.widget-choice strong{font-size:12px}.widget-choice small{font-size:10px}
+.widget-symbol{font-size:27px;line-height:1;color:#9b85e6}
+.widget-choice[aria-pressed=true]{border-color:#9479de;box-shadow:inset 0 0 0 1px #9479de}
+.widget-added{font-size:9px;color:#8fc6a8}
+.widget-settings{display:grid;gap:10px;border:1px solid var(--line,#46504d);border-radius:9px;padding:12px}
+.widget-settings-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.widget-settings [data-widget-controls]{display:grid;gap:10px}
+.widget-settings[hidden],.widget-settings [hidden]{display:none!important}
+.signage-extras{position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden}
+.signage-extra{position:absolute;display:grid;gap:.3em;padding:.5em .7em;border:1px solid #ffffff30;border-radius:.45em;background:#15231fed;color:#fff;font:500 clamp(10px,2vmin,34px)/1.2 system-ui;max-width:80%;overflow:hidden;min-width:0}
+.signage-extra[hidden]{display:none!important}
+.signage-extra[data-position=top-left]{top:3%;left:3%}
+.signage-extra[data-position=top-right]{top:3%;right:3%}
+.signage-extra[data-position=bottom-left]{bottom:5%;left:3%}
+.signage-extra[data-position=bottom-right]{bottom:5%;right:3%}
+.signage-extra[data-position=banner]{bottom:5%;left:3%;right:3%;max-width:none}
+.signage-extra[data-theme=light]{background:#f5f7f8;color:#182025;border-color:#a5b3b7}
+.signage-extra[data-theme=glass]{background:#16242a88;color:white;border-color:#ffffff70}
+.signage-extra[data-size=small]{font-size:clamp(9px,1.3vmin,22px)}
+.signage-extra[data-size=large]{font-size:clamp(12px,3vmin,50px)}
+.extra-value{font-size:1.6em;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.extra-detail{font-size:.75em;opacity:.82;overflow-wrap:anywhere}
+.extra-detail:empty{display:none}.extra-title{font-size:.8em}
+.signage-extra[data-kind=clock][data-style="1"] .extra-value{font-family:ui-monospace,monospace;color:inherit}
+.signage-extra[data-kind=clock][data-style="2"]{background:transparent;border:0;text-shadow:0 1px 5px #000}
+.signage-extra[data-kind=clock][data-style="3"] .extra-value{font-size:2.3em;font-weight:850}
+.signage-extra[data-kind=clock][data-style="5"]{text-align:center}
+.signage-extra[data-kind=clock][data-style="6"]{display:flex;gap:1em;align-items:center}
+.extra-dial{position:relative;width:5em;aspect-ratio:1;border:.14em solid currentColor;border-radius:50%;margin:auto;background:radial-gradient(circle at center,transparent 65%,#ffffff1a 66%)}
+.extra-dial .hand{position:absolute;bottom:50%;left:50%;width:.12em;height:39%;background:currentColor;transform-origin:50% 100%;border-radius:9px}
+.extra-dial .hour{height:27%;width:.2em}.extra-dial .second{width:.065em;background:#f5a04f;height:43%}
+.dial-centre{position:absolute;width:.28em;height:.28em;background:currentColor;top:50%;left:50%;transform:translate(-50%,-50%);border-radius:50%}
+.signage-extra[data-kind=date][data-style="4"]{text-align:center}
+.signage-extra[data-kind=date][data-style="4"] .extra-value{font-size:2em}
+.signage-extra[data-kind=news] .extra-value{font-size:1em;font-weight:600;line-height:1.35}
+.signage-extra[data-kind=web]{width:45%;height:28%;padding:0}
+.signage-extra[data-kind=web][data-size=small]{width:30%;height:20%}
+.signage-extra[data-kind=web][data-size=large]{width:72%;height:40%}
+.signage-extra[data-kind=web][data-position=banner]{width:auto}
+.extra-frame{width:100%;height:100%;border:0;display:block;pointer-events:none;background:white}
+.sd .signage-extra{font-size:clamp(8px,1.2vw,13px)}
+.sd .signage-extra[data-size=small]{font-size:9px}
+.sd .signage-extra[data-size=large]{font-size:14px}
+.sd .signage-extra[data-kind=web]{padding:8px}
+#stage:has(.pairing) .signage-extras{display:none!important}
+@media(max-width:420px){.widget-library{grid-template-columns:repeat(2,minmax(0,1fr))}}
