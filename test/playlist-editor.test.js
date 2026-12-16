@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { durationLabel, validSeconds, moveItem } from '../src/playlist-editor.js';
+import { durationLabel, validSeconds, moveItem, selectedMediaEntries } from '../src/playlist-editor.js';
 test('playlist durations display seconds, minutes and hours and reject invalid values',()=>{
   assert.equal(durationLabel(20),'20s');
   assert.equal(durationLabel(95),'1m 35s');
@@ -16,4 +16,14 @@ test('moving playlist items preserves duration, asset and scheduling rules',()=>
   assert.deepEqual(list,[b,a]);
   for(const [from,to] of [[0,-1],[2,0],[0,2],[0,0],[0.5,1]])assert.equal(moveItem(list,from,to),false);
   assert.deepEqual(list,[b,a]);
+});
+
+test('only deliberately selected media are added, in selection order and requested quantities',()=>{
+  const assets=[{id:'a'},{id:'b'},{id:'c'}];
+  assert.deepEqual(selectedMediaEntries(new Map([['c',2],['a',3]]),assets),[
+    {asset:'c',seconds:null},{asset:'c',seconds:null},{asset:'a',seconds:null},{asset:'a',seconds:null},{asset:'a',seconds:null}
+  ]);
+  assert.deepEqual(selectedMediaEntries(new Map(),assets),[]);
+  assert.throws(()=>selectedMediaEntries(new Map([['b',3]]),assets,2),/capacity/);
+  for(const selection of [new Map([['missing',1]]),new Map([['a',0]]),new Map([['a',1.5]])])assert.throws(()=>selectedMediaEntries(selection,assets),/Invalid/);
 });
