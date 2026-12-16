@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes, createHmac } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { BlobPreconditionFailedError } from '@vercel/blob';
 import { changeAdministratorPassword } from '../lib/admin-password.js';
 import { login } from '../lib/accounts.js';
@@ -81,17 +81,15 @@ test('wrong password, confirmation, short, unchanged, team and anonymous submiss
     await assert.rejects(changeAdministratorPassword(req(token, body), store), { status });
   assert.equal(store.saved(), undefined);
 });
-test('configured authenticator code is checked during a change', async (t) => {
+test('retired MFA configuration does not block password changes, but current password is required', async (t) => {
   const store = storage();
-  const secret = (process.env.SIGNAGE_ADMIN_TOTP_KEY = randomBytes(20).toString('hex'));
+  process.env.SIGNAGE_ADMIN_TOTP_KEY = randomBytes(20).toString('hex');
   t.after(() => delete process.env.SIGNAGE_ADMIN_TOTP_KEY);
-  await assert.rejects(changeAdministratorPassword(req(session()), store), { status: 403 });
-  const step = Buffer.alloc(8);
-  step.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
-  const d = createHmac('sha1', Buffer.from(secret, 'hex')).update(step).digest();
-  const code = String((d.readUInt32BE(d[19] & 15) & 0x7fffffff) % 1000000).padStart(6, '0');
-  await changeAdministratorPassword(req(session(), { code }), store);
-  assert.ok(store.saved());
+  await assert.rejects(changeAdministratorPassword(req(session(), { currentPassword: 'wrong', code: '123456' }), store), { status: 403 });
+  assert.equal(store.saved(), undefined);
+  assert.deepEqual(await changeAdministratorPassword(req(session()), store), { changed: true });
+  await assert.rejects(login({ password: old }, store.get), { status: 401 });
+  assert.equal(admin(req(await login({ password: next }, store.get))), 'admin');
 });
 test('failed and conflicting writes preserve the previous credential and storage errors fail closed', async () => {
   const store = storage();
@@ -131,7 +129,7 @@ test('password endpoint only accepts authenticated POST', async () => {
   }
 });
 
-test('dashboard asks for MFA only when required and signs out only after success', async () => {
+test('dashboard never asks for retired MFA and signs out only after success', async () => {
   const { readFileSync } = await import('node:fs');
   const { runInNewContext } = await import('node:vm');
   const source = readFileSync(new URL('../src/studio.js', import.meta.url), 'utf8');
@@ -162,7 +160,7 @@ test('dashboard asks for MFA only when required and signs out only after success
       },
     };
     runInNewContext(source.slice(start, stop) + ';changeAdminPassword()', context);
-    assert.equal(html.includes('name="code"'), adminMfaRequired);
+    assert.equal(html.includes('name="code"'), false);
     assert.equal(html.match(/type="password"/g).length, 3);
     const fields = new Map([
       ['currentPassword', old],
