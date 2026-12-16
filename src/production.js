@@ -1,4 +1,4 @@
-import { layouts, zones } from '../lib/presentation.js';
+import { layouts, zones, layoutNames, validWeights, portraitLayouts } from '../lib/presentation.js';
 export function productionTools({ state, form, label, field, options, save, esc }) {
   const pick = (key, title, items, value = '', optional = false) =>
     label(
@@ -26,7 +26,7 @@ export function productionTools({ state, form, label, field, options, save, esc 
       selectValues(
         'layout',
         'Zone layout',
-        Object.keys(layouts).map((k) => [k, k + ' · ' + zones(k).join(' + ')]),
+        Object.keys(layouts).map((k) => [k, layoutNames[k] || k]),
         d.layout || '1'
       ) +
       ['side', 'bottom']
@@ -83,6 +83,8 @@ export function productionTools({ state, form, label, field, options, save, esc 
         display: {
           ...d,
           ...Object.fromEntries(fd),
+          weights: d.layout===fd.get('layout')&&validWeights(d.layout,d.weights)?d.weights:undefined,
+          orientation: d.layout===fd.get('layout')?d.orientation:portraitLayouts.includes(fd.get('layout'))?'portrait':undefined,
           rotate: Number(fd.get('rotate')),
           clock: fd.has('clock'),
           every: Number(fd.get('every')),
