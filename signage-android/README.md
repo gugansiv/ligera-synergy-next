@@ -9,15 +9,15 @@ For a dedicated managed device, configure your EMM in device-owner mode. Allowli
 ## Building an update
 Requires Bash, zip, a JDK with jdk.compiler, Android SDK platform 35 and Android Build Tools 35.0.0. Increase android:versionCode in AndroidManifest.xml. Export BT, ANDROID_JAR, SIGNAGE_KEY and SIGNAGE_KEY_PASS as described in build.sh, then run ./build.sh. The private owner backup contains the release signing key and its password. Store this backup securely and only distribute the APK to devices.
 
-## Version 1.3 (4)
+## Version 1.4 (5)
 
-Install over 1.2 without clearing app data. The release uses the same package
-and certificate. Keep Android System WebView current. For builds, install the
+Build and sign with the original release certificate to install over 1.3 without clearing app data. Keep Android System WebView current. For builds, install the
 repository's Node dependencies with npm ci first. build.sh bundles the player
 from the current checkout and removes the temporary assets on exit.
 
-The app starts on signage.bonappetitcafe.co.uk to preserve installed pairings.
-Back → Switch studio selects ligera-synergy-signage.vercel.app. Pair separately
+The default for new installations is https://signage.bonappetitcafe.co.uk/.
+Existing studio selections are retained. Back → Switch studio offers the café domain,
+ligera-synergy-signage.vercel.app and ligera-synergy-next.vercel.app. Pair separately
 on each origin. The built-in player starts without a network, even without a
 controlling service worker. Connect once and wait for the save confirmation
 before disconnecting. Storage eviction and clearing app data remove cached
