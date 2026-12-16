@@ -104,6 +104,9 @@ function applyGeometry() {
   const transform = 'translate(-50%,-50%) rotate(' + geometry.rotation + 'deg)';
   stage.classList.toggle('sideways', geometry.sideways);
   stage.dataset.orientation = geometry.fillViewport ? 'auto' : geometry.orientation;
+  // Explicit pixel dimensions also work on older TV browsers without dynamic viewport units.
+  stage.style.setProperty('--logical-width', (geometry.sideways ? window.innerHeight : window.innerWidth) + 'px');
+  stage.style.setProperty('--logical-height', (geometry.sideways ? window.innerWidth : window.innerHeight) + 'px');
   stage.style.transform = transform;
   fit = effective.fit || 'cover';
   stage.querySelectorAll('.zone img,.zone video').forEach(el => {el.style.objectFit = fit;});
