@@ -16,6 +16,9 @@ import android.widget.*;
 public final class Player extends Activity {
     private static final String ORIGINAL = "signage.bonappetitcafe.co.uk";
     private static final String LIGERA = "ligera-synergy-signage.vercel.app";
+    private static final String NEXT = "ligera-synergy-next.vercel.app";
+    private static final String[] STUDIO_HOSTS = {ORIGINAL, LIGERA, NEXT};
+    private static final String[] STUDIO_NAMES = {"Bon Appetit Café (default)", "Ligera Synergy (legacy)", "Ligera Synergy Next"};
     private String host, playerUrl;
     private WebView web;
     private FrameLayout root;
@@ -24,7 +27,10 @@ public final class Player extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        host = getPreferences(0).getBoolean("ligera",false) ? LIGERA : ORIGINAL;
+        // Preserve the previous two-server selection when upgrading; new installs use the café domain.
+        String savedHost = getPreferences(0).getString("studioHost", null);
+        host = savedHost == null ? (getPreferences(0).getBoolean("ligera", false) ? LIGERA : ORIGINAL) : savedHost;
+        if (!Arrays.asList(STUDIO_HOSTS).contains(host)) host = ORIGINAL;
         playerUrl = "https://" + host + "/android-player.html";
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         immerse();
@@ -222,15 +228,24 @@ public final class Player extends Activity {
                     if (i==2) cloud();
                     if (i==3) pin();
                     if (i==4) finish();
-                    if (i==5) new AlertDialog.Builder(this).setTitle("Switch studio?")
-                        .setMessage("Connect to " + (host.equals(LIGERA) ? ORIGINAL : LIGERA) +
-                            " instead of " + host + "? Each studio has a separate pairing.")
-                        .setNegativeButton("Cancel",null)
-                        .setPositiveButton("Switch",(a,b) -> {
-                            getPreferences(0).edit().putBoolean("ligera",!host.equals(LIGERA)).putBoolean("local",false).apply();
-                            recreate();
-                        }).show();
+                    if (i==5) chooseStudio();
                 }).show();
+    }
+    private void chooseStudio() {
+        int selected = Arrays.asList(STUDIO_HOSTS).indexOf(host);
+        new AlertDialog.Builder(this).setTitle("Switch studio")
+            .setSingleChoiceItems(STUDIO_NAMES, selected, (dialog, index) -> {
+                dialog.dismiss();
+                String target = STUDIO_HOSTS[index];
+                if (target.equals(host)) return;
+                new AlertDialog.Builder(this).setTitle("Switch studio?")
+                    .setMessage("Connect to " + target + " instead of " + host + "? Each studio has a separate pairing.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Switch", (a,b) -> {
+                        getPreferences(0).edit().putString("studioHost", target).putBoolean("local", false).apply();
+                        recreate();
+                    }).show();
+            }).setNegativeButton("Cancel", null).show();
     }
     private InetAddress localAddress() throws IOException {
         ConnectivityManager cm = getSystemService(ConnectivityManager.class);
