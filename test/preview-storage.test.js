@@ -6,7 +6,7 @@ test('a disconnected preview explains the problem before login or a storage writ
   const original = process.env;
   process.env = { ...original, VERCEL_ENV: 'preview', BLOB_READ_WRITE_TOKEN: '' };
   t.after(() => { process.env = original; });
-  for (const route of ['health', 'admin-device', 'admin-session', 'session', 'register', 'workspace']) {
+  for (const route of ['health', 'admin-device', 'public-support', 'support', 'admin-session', 'session', 'register', 'workspace']) {
     const res = {
       code: 200, setHeader() {},
       status(code) { this.code = code; return this; },
@@ -17,6 +17,8 @@ test('a disconnected preview explains the problem before login or a storage writ
     if (route === 'health') {
       assert.equal(res.code, 200);
       assert.equal(res.payload.storageConfigured, false);
+    } else if (['admin-device', 'public-support', 'support'].includes(route)) {
+      assert.equal(res.code, 404);
     } else {
       assert.equal(res.code, 503);
       assert.equal(res.payload.code, 'PREVIEW_STORAGE_MISSING');
