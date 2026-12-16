@@ -411,10 +411,14 @@ export default async function handler(req, res) {
           .filter((z) => assets.has(display[z]))
           .map((z) => [z, withRules(assets.get(display[z]),mainRules)])
       );
+      const [weather,news]=await Promise.all([
+        display.weather?getWeather(display.weather.location).catch(()=>({status:'unavailable'})):null,
+        display.widgets?.news?.licensed?getNews(display.widgets.news.source).catch(()=>({status:'unavailable'})):null,
+      ]);
       return res.json({
         broadcast,
-        ...(display.weather?{weather:await getWeather(display.weather.location).catch(()=>({status:'unavailable'}))}:{}),
-        ...(display.widgets?.news?.licensed?{news:await getNews(display.widgets.news.source).catch(()=>({status:'unavailable'}))}:{}),
+        ...(weather?{weather}:{}),
+        ...(news?{news}:{}),
         screen: sc.name,
         wifiKey: sign('wifi-link.' + studio),
         playlist: list?.name || null,
