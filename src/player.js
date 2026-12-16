@@ -20,11 +20,12 @@ import './weather-widget.css';
 import { mountWidgets } from './extra-widgets.js';
 import './widget-library.css';
 import { eligible } from '../lib/playback.js';
+import { vidaaDisplay } from '../lib/vidaa-display.js';
 import { playbackSeconds } from '../lib/playlist-timing.js';
 const vidaaTV = new URLSearchParams(location.search).get('platform') === 'vidaa';
 if (vidaaTV) document.body.classList.add('vidaa-tv');
 function profileDisplay(display = {}) {
-  return vidaaTV ? {...display, orientation:'portrait',fit:'cover'} : display;
+  return vidaaDisplay(display, vidaaTV);
 }
 let fit = 'cover',
   fading = false;
