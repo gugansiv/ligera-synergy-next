@@ -14,6 +14,8 @@ import {
 } from './offline.js';
 import { layouts, zones, displayGrid } from '../lib/presentation.js';
 import QRCode from 'qrcode';
+import { renderWeather } from './weather-widget.js';
+import './weather-widget.css';
 import { eligible } from '../lib/playback.js';
 import { playbackSeconds } from '../lib/playlist-timing.js';
 let fit = 'cover',
@@ -74,7 +76,9 @@ function mediaNode(asset) {
   }
   return el;
 }
-let qrGeneration=0;
+let qrGeneration=0,weatherConfig=null,weatherResult=null;
+function updateWeather(config,result){weatherConfig=config||null;weatherResult=result||null;renderWeather(document.querySelector('#display-weather'),weatherConfig,weatherResult);}
+setInterval(()=>{if(weatherConfig)renderWeather(document.querySelector('#display-weather'),weatherConfig,weatherResult);},60000);
 function configure(display = {}, regions = {}) {
   const stage = document.querySelector('#stage'),
     grid = document.querySelector('#zones'),
@@ -322,6 +326,7 @@ async function applySaved(record) {
 function applyFeed(feed, offline) {
   if (!offline) retireMedia();
   sourceFeed = feed;
+  updateWeather(feed.display?.weather,feed.weather);
   const changed = feed.revision !== revision || offlinePlaying !== offline;
   offlinePlaying = offline;
   const allowed = (item) => eligible(item, pair?.id);
@@ -364,6 +369,7 @@ setInterval(() => {
     cancelSlot();
     main.replaceChildren();
     configure(feed.display, Object.fromEntries(regions));
+    updateWeather(next.length?feed.display?.weather:null,next.length?feed.weather:null);
     items = next;
     adverts = nextAds;
     index = adIndex = 0;
@@ -523,6 +529,7 @@ function checkPause(feed) {
 function resetPlayback() {
   cancelSave();
   sourceFeed = null;
+  updateWeather(null,null);
   displayAlert(null);
   retireMedia();
   closeLink();
@@ -610,6 +617,7 @@ async function poll() {
         if (copy) releaseMedia = copy.release;
       }
     }
+    if(!localMode)updateWeather(feed.display?.weather,feed.weather);
     feedVersion = response.headers.get('x-feed-version');
     onlineFeed = feed;
     offlineButton.hidden = localMode || !items.length;
