@@ -123,7 +123,8 @@ form.onsubmit = async (event) => {
       sessionStorage.removeItem(name);
     sessionStorage.setItem('studioSession', 'browser');
     sessionStorage.setItem('studioAdminEntry', '1');
-    location.replace('/');
+    location.replace(sessionStorage.getItem('infrastructureReturn') === '1' ? '/admin/infrastructure' : '/');
+    sessionStorage.removeItem('infrastructureReturn');
   } catch (e) {
     code.value = '';
     if (e.status === 403) {
