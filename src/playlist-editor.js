@@ -1,6 +1,7 @@
 import { mediaKind, thumbnailMarkup, hydrateThumbnails } from './media-library.js';
 
-export const validSeconds = n => Number.isInteger(n) && n >= 1 && n <= 3600;
+import { validSeconds, validDuration, playbackSeconds, playlistTiming, MAX_PLAYLIST_ITEMS, DEFAULT_IMAGE_SECONDS } from '../lib/playlist-timing.js';
+export { validSeconds };
 export function durationLabel(seconds) {
   if(!Number.isFinite(seconds)||seconds<0)return '—';
   const n=Math.floor(seconds), h=Math.floor(n/3600), m=Math.floor(n%3600/60), s=n%60;
@@ -14,13 +15,18 @@ export function playlistEditor({old,assets,screens,form,save,api,esc,options}){
   if(!assets.length)throw Error('Upload media first.');
   const items=structuredClone(old?.items||[]);
   const find=id=>assets.find(a=>a.id===id);
+  const v=old?.validity||{};
+  const scheduleField=(key,label,type,value)=>'<label>'+label+'<input name="validity_'+key+'" type="'+type+'" value="'+esc(value||'')+'"></label>';
+  const validityMarkup='<details class="pe-advanced pe-validity" '+(old?.validity?'open':'')+'><summary>3. Playlist schedule &amp; validity <span>Optional</span></summary><p>Leave dates blank for no expiry. All times are London time; equal start and end mean all day.</p><div class="pairs">'+scheduleField('from','Start date','date',v.from)+scheduleField('until','End date','date',v.until)+scheduleField('start','Daily start','time',v.start||'00:00')+scheduleField('end','Daily end','time',v.end||'00:00')+'</div><div class="week">'+['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((d,i)=>'<label><input type="checkbox" name="validity_day" value="'+((i+1)%7)+'" '+(v.days?.includes((i+1)%7)?'checked':'')+'>'+d+'</label>').join('')+'</div><small>No days selected means every day. An expired playlist falls back to an eligible default, if assigned.</small></details>';
   form(old?'Edit playlist':'Create playlist',
-    '<section class="pe"><label>Playlist name<input required maxlength="100" name="name" placeholder="e.g. Breakfast menu" value="'+esc(old?.name)+'"></label><div class="pe-summary"><div><small>Media items</small><strong data-count>0</strong></div><div><small>Total sequence time</small><strong data-total>0s</strong></div><button type="button" class="quiet" data-preview>Preview sequence</button></div><div class="pe-columns"><section class="pe-library"><h3>1. Choose media</h3><p>Click Add to include an image, video or notice.</p><input type="search" data-search placeholder="Search media…" aria-label="Search media"><div class="pe-gallery" data-gallery></div><button type="button" class="quiet" data-more hidden>Show more</button></section><section class="pe-order"><h3>2. Arrange playback</h3><p>Set how long each item appears. Drag the handle or use the arrows to reorder.</p><div id="sequence" data-sequence></div><label class="pe-loop"><input type="checkbox" name="loop" '+(old?.loop===false?'':'checked')+'> Repeat playlist continuously</label></section></div><details class="pe-advanced" data-rules-box hidden><summary>Advanced scheduling <span data-rule-name></span></summary><div id="rules"></div></details><section class="pe-preview" data-stage hidden><div class="pe-preview-head"><strong data-now>Sequence preview</strong><span data-preview-time></span></div><div class="pe-stage" data-display></div><p data-preview-status role="status"></p><div class="pe-preview-tools"><button type="button" class="quiet" data-prev>Previous</button><button type="button" class="quiet" data-next>Next</button><button type="button" class="quiet" data-stop>Close preview</button></div><small>Sequence preview ignores time and screen rules. Video playback is muted.</small></section><p class="pe-feedback" data-feedback aria-live="polite"></p></section>',
+    '<section class="pe"><label>Playlist name<input required maxlength="100" name="name" placeholder="e.g. Breakfast menu" value="'+esc(old?.name)+'"></label><div class="pe-summary"><div><small>Media items</small><strong data-count>0</strong></div><div><small>Total sequence time</small><strong data-total>0s</strong></div><button type="button" class="quiet" data-preview>Preview sequence</button></div><div class="pe-columns"><section class="pe-library"><h3>1. Choose media</h3><p>Add as many items as needed, including repeats.</p><input type="search" data-search placeholder="Search media…" aria-label="Search media"><div class="pe-bulk"><button type="button" class="quiet" data-add-all>Add all matching media</button><span data-matches></span></div><div class="pe-gallery" data-gallery></div><button type="button" class="quiet" data-more hidden>Show more</button></section><section class="pe-order"><h3>2. Arrange playback</h3><p>Use automatic duration or adjust the slider. Repeat media and reorder freely.</p><div id="sequence" data-sequence></div><label class="pe-loop"><input type="checkbox" name="loop" '+(old?.loop===false?'':'checked')+'> Repeat playlist continuously</label></section></div>'+validityMarkup+'<details class="pe-advanced" data-rules-box hidden><summary>Individual media scheduling <span data-rule-name></span></summary><div id="rules"></div></details><section class="pe-preview" data-stage hidden><div class="pe-preview-head"><strong data-now>Sequence preview</strong><span data-preview-time></span></div><div class="pe-stage" data-display></div><p data-preview-status role="status"></p><div class="pe-preview-tools"><button type="button" class="quiet" data-prev>Previous</button><button type="button" class="quiet" data-next>Next</button><button type="button" class="quiet" data-stop>Close preview</button></div><small>Sequence preview ignores playlist and individual media schedules. Video playback is muted.</small></section><p class="pe-feedback" data-feedback aria-live="polite"></p></section>',
     'Save playlist',
     fd=>{
       if(!items.length)throw Error('Add at least one media item.');
-      if(items.some(i=>!validSeconds(i.seconds)))throw Error('Set each duration to a whole number between 1 and 3600 seconds.');
-      return save({action:'playlist',id:old?.id,name:fd.get('name'),loop:fd.has('loop'),items:structuredClone(items)});
+      if(items.some(i=>!validDuration(i.seconds)))throw Error('Choose automatic duration or a whole number from 1 to 3600 seconds.');
+      const validity={from:fd.get('validity_from')||'',until:fd.get('validity_until')||'',start:fd.get('validity_start')||'00:00',end:fd.get('validity_end')||'00:00',days:fd.getAll('validity_day').map(Number)};
+      if(validity.from&&validity.until&&validity.from>validity.until)throw Error('End date must be on or after the start date.');
+      return save({action:'playlist',id:old?.id,name:fd.get('name'),loop:fd.has('loop'),items:structuredClone(items),validity:validity.from||validity.until||validity.start!==validity.end||validity.days.length?validity:null});
     }
   );
   const root=document.querySelector('#editor .pe'), q=s=>root.querySelector(s);
@@ -43,18 +49,21 @@ export function playlistEditor({old,assets,screens,form,save,api,esc,options}){
   const resolve=id=>api('preview?id='+encodeURIComponent(id));
   function summary(){
     q('[data-count]').textContent=items.length;
-    q('[data-total]').textContent=items.every(i=>validSeconds(i.seconds))?durationLabel(items.reduce((n,i)=>n+i.seconds,0)):'Check durations';
-    q('[data-preview]').disabled=!items.length||items.some(i=>!validSeconds(i.seconds));
+    const timing=playlistTiming(items,assets);
+    q('[data-total]').textContent=items.every(i=>validDuration(i.seconds))?durationLabel(timing.seconds)+(timing.fullVideos?' + '+timing.fullVideos+' full video'+(timing.fullVideos===1?'':'s'):''):'Check durations';
+    q('[data-preview]').disabled=!items.length||items.some(i=>!validDuration(i.seconds));
   }
   function add(id){
-    if(items.length>=100){note('Maximum 100 items per playlist.');return;}
+    if(items.length>=MAX_PLAYLIST_ITEMS){note('Maximum '+MAX_PLAYLIST_ITEMS+' items per playlist.');return;}
     if(!find(id))return;
-    stopPreview();items.push({asset:id,seconds:10});selected=items.length-1;renderSequence();note('Media added. Set its duration or change the play order.');
+    stopPreview();items.push({asset:id,seconds:null});selected=items.length-1;renderSequence();note('Media added with automatic duration. Change it if you wish.');
   }
+  function matchingAssets(){const search=q('[data-search]').value.trim().toLowerCase();return assets.filter(a=>[a.name,a.category,mediaKind(a.mime)].some(v=>String(v||'').toLowerCase().includes(search)));}
   function renderGallery(){
     stopGallery?.();
-    const search=q('[data-search]').value.trim().toLowerCase();
-    const matches=assets.filter(a=>[a.name,a.category,mediaKind(a.mime)].some(v=>String(v||'').toLowerCase().includes(search)));
+    const matches=matchingAssets();
+    q('[data-matches]').textContent=matches.length+' available';
+    q('[data-add-all]').disabled=!matches.length;
     gallery.innerHTML=matches.slice(0,limit).map(a=>'<article class="pe-pick">'+thumbnailMarkup(a,esc)+'<strong>'+esc(a.name)+'</strong><small>'+esc(mediaKind(a.mime))+'</small><button type="button" data-add="'+esc(a.id)+'">+ Add</button></article>').join('')||'<p>No matching media.</p>';
     for(const b of gallery.querySelectorAll('.library-thumbnail')){b.removeAttribute('data-action');b.querySelector('.thumbnail-play')?.remove();b.onclick=()=>add(b.dataset.id);b.setAttribute('aria-label','Add '+(find(b.dataset.id)?.name||'media'));}
     for(const b of gallery.querySelectorAll('[data-add]'))b.onclick=()=>add(b.dataset.add);
@@ -76,32 +85,22 @@ export function playlistEditor({old,assets,screens,form,save,api,esc,options}){
     rules.querySelector('[data-clear]').onclick=()=>{delete it.rule;renderSequence();};
   }
   function reorder(from,to){if(moveItem(items,from,to)){stopPreview();selected=to;renderSequence();}}
-  async function videoLength(it,button){
-    const asset=find(it.asset);if(!asset||!asset.mime.startsWith('video/'))return;
-    const before=it.seconds;button.disabled=true;button.textContent='Reading…';
-    let video,timeout;
-    try{
-      const {url}=await resolve(it.asset);if(!current()||!items.includes(it))return;
-      if(typeof url!=='string'||!/^https:\/\//i.test(url))throw Error();
-      video=document.createElement('video');video.preload='metadata';
-      const seconds=await new Promise((ok,bad)=>{video.onloadedmetadata=()=>ok(Math.ceil(video.duration));video.onerror=bad;timeout=setTimeout(bad,12000);video.src=url;});
-      if(current()&&items.includes(it)&&it.seconds===before&&validSeconds(seconds)){it.seconds=seconds;stopPreview();renderSequence();note('Duration set to video length: '+durationLabel(seconds)+'.');}
-      else if(current()&&!validSeconds(seconds))note('Video length unavailable or exceeds 3600 seconds. Set duration manually.');
-    }catch{if(current())note('Could not read video duration. Set it manually.');}
-    finally{clearTimeout(timeout);if(video){video.removeAttribute('src');video.load();}if(button.isConnected){button.disabled=false;button.textContent='Use video length';}}
-  }
   function renderSequence(){
     stopSequence?.();
     seq.innerHTML=items.map((it,i)=>{
       const a=find(it.asset)||{id:it.asset,name:'Missing media',mime:''};
-      return '<article class="pe-track '+(i===selected?'selected':'')+'"><div class="pe-track-top"><button type="button" class="quiet pe-handle" draggable="true" data-drag aria-label="Drag item '+(i+1)+'">⋮⋮</button><span class="pe-index">'+(i+1)+'</span><div class="pe-mini">'+thumbnailMarkup(a,esc)+'</div><div class="pe-track-name"><strong>'+esc(a.name)+'</strong><small data-rule-status>'+(it.rule?'Scheduled':'All day')+'</small></div><button type="button" class="quiet" data-up aria-label="Move item '+(i+1)+' earlier" '+(!i?'disabled':'')+'>↑</button><button type="button" class="quiet" data-down aria-label="Move item '+(i+1)+' later" '+(i===items.length-1?'disabled':'')+'>↓</button><button type="button" class="quiet" data-remove aria-label="Remove item '+(i+1)+'">×</button></div><div class="pe-track-tools"><label>Duration (seconds)<input type="number" data-seconds min="1" max="3600" step="1" required value="'+esc(it.seconds)+'" aria-label="Duration in seconds for '+esc(a.name)+'"></label><div class="pe-presets">'+[5,10,15,30].map(n=>'<button type="button" class="quiet" data-seconds-preset="'+n+'">'+n+'s</button>').join('')+'</div>'+(a.mime.startsWith('video/')?'<button type="button" class="quiet" data-length>Use video length</button>':'')+'<button type="button" class="quiet" data-schedule>Schedule</button></div></article>';
+      return '<article class="pe-track '+(i===selected?'selected':'')+'"><div class="pe-track-top"><button type="button" class="quiet pe-handle" draggable="true" data-drag aria-label="Drag item '+(i+1)+'">⋮⋮</button><span class="pe-index">'+(i+1)+'</span><div class="pe-mini">'+thumbnailMarkup(a,esc)+'</div><div class="pe-track-name"><strong>'+esc(a.name)+'</strong><small data-rule-status>'+(it.rule?'Scheduled':'All day')+'</small></div><button type="button" class="quiet" data-up aria-label="Move item '+(i+1)+' earlier" '+(!i?'disabled':'')+'>↑</button><button type="button" class="quiet" data-down aria-label="Move item '+(i+1)+' later" '+(i===items.length-1?'disabled':'')+'>↓</button><button type="button" class="quiet" data-remove aria-label="Remove item '+(i+1)+'">×</button></div><div class="pe-track-tools"><label class="pe-duration-mode">Playback duration<select data-mode aria-label="Playback duration for '+esc(a.name)+'"><option value="auto" '+(it.seconds===null?'selected':'')+'>'+ (a.mime.startsWith('video/')?'Play full video':'Automatic (10 seconds)')+'</option><option value="custom" '+(it.seconds!==null?'selected':'')+'>Custom duration</option></select></label><div class="pe-duration-custom" '+(it.seconds===null?'hidden':'')+'><label>Slide to adjust<input type="range" data-range min="1" max="'+Math.max(120,validSeconds(it.seconds)?it.seconds:10)+'" step="1" value="'+(validSeconds(it.seconds)?it.seconds:10)+'" aria-label="Duration slider for '+esc(a.name)+'"></label><label>Seconds<input type="number" data-seconds min="1" max="3600" step="1" '+(it.seconds===null?'disabled':'required')+' value="'+(it.seconds===null?10:esc(it.seconds))+'" aria-label="Duration in seconds for '+esc(a.name)+'"></label><div class="pe-presets">'+[5,10,15,30,60].map(n=>'<button type="button" class="quiet" data-seconds-preset="'+n+'">'+n+'s</button>').join('')+'</div></div><button type="button" class="quiet" data-duplicate>Duplicate</button><button type="button" class="quiet" data-schedule>Schedule</button></div></article>';
     }).join('')||'<div class="pe-empty">Your playlist is empty. Add media from the library to get started.</div>';
     [...seq.querySelectorAll('.pe-track')].forEach((row,i)=>{
       const it=items[i], input=row.querySelector('[data-seconds]');
       const thumb=row.querySelector('.library-thumbnail');thumb.removeAttribute('data-action');thumb.onclick=()=>{stopPreview();showPreview(i);q('[data-stage]').scrollIntoView({block:'nearest'});};
-      input.oninput=()=>{stopPreview();it.seconds=input.valueAsNumber;summary();};
-      for(const b of row.querySelectorAll('[data-seconds-preset]'))b.onclick=()=>{stopPreview();it.seconds=Number(b.dataset.secondsPreset);input.value=it.seconds;summary();};
-      row.querySelector('[data-length]')?.addEventListener('click',e=>videoLength(it,e.currentTarget));
+      const range=row.querySelector('[data-range]'),mode=row.querySelector('[data-mode]'),custom=row.querySelector('.pe-duration-custom');
+      const setSeconds=n=>{stopPreview();it.seconds=n;if(validSeconds(n)){range.max=Math.max(120,n);range.value=n;input.value=n;}summary();};
+      mode.onchange=()=>{stopPreview();const auto=mode.value==='auto';custom.hidden=auto;input.disabled=auto;input.required=!auto;it.seconds=auto?null:(validSeconds(input.valueAsNumber)?input.valueAsNumber:DEFAULT_IMAGE_SECONDS);if(!auto)setSeconds(it.seconds);summary();};
+      input.oninput=()=>{stopPreview();it.seconds=input.valueAsNumber;if(validSeconds(it.seconds)){range.max=Math.max(120,it.seconds);range.value=it.seconds;}summary();};
+      range.oninput=()=>{setSeconds(range.valueAsNumber);};
+      for(const b of row.querySelectorAll('[data-seconds-preset]'))b.onclick=()=>setSeconds(Number(b.dataset.secondsPreset));
+      row.querySelector('[data-duplicate]').onclick=()=>{if(items.length>=MAX_PLAYLIST_ITEMS){note('Playlist limit reached.');return;}stopPreview();items.splice(i+1,0,structuredClone(it));selected=i+1;renderSequence();note('Media duplicated with its timing and rules.');};
       row.querySelector('[data-up]').onclick=()=>reorder(i,i-1);
       row.querySelector('[data-down]').onclick=()=>reorder(i,i+1);
       row.querySelector('[data-remove]').onclick=()=>{stopPreview();items.splice(i,1);selected=items.length?Math.min(i,items.length-1):-1;renderSequence();};
@@ -113,15 +112,17 @@ export function playlistEditor({old,assets,screens,form,save,api,esc,options}){
     stopSequence=hydrateThumbnails(seq,resolve,current);summary();renderRules();
   }
   async function showPreview(index){
-    if(!items.length||items.some(i=>!validSeconds(i.seconds)))return;
+    if(!items.length||items.some(i=>!validDuration(i.seconds)))return;
     const version=++previewId;clearStage();previewing=true;previewIndex=index;q('[data-stage]').hidden=false;
     const it=items[index],a=find(it.asset),display=q('[data-display]'), status=q('[data-preview-status]');
     const valid=()=>current()&&previewing&&version===previewId;
     q('[data-now]').textContent=(index+1)+' / '+items.length+' · '+(a?.name||'Media');
-    q('[data-preview-time]').textContent=durationLabel(it.seconds);
+    const seconds=playbackSeconds({...it,mime:a?.mime});
+    q('[data-preview-time]').textContent=seconds===null?'Full video':durationLabel(seconds);
     q('[data-prev]').disabled=index===0;q('[data-next]').disabled=index===items.length-1;
     status.textContent='Loading preview…';
-    const advance=()=>{if(!valid())return;status.textContent='Playing sequence';timer=setTimeout(()=>{if(valid()){if(index+1<items.length)showPreview(index+1);else{status.textContent='Preview finished.';for(const v of display.querySelectorAll('video'))v.pause();}}},it.seconds*1000);};
+    const finish=()=>{if(!valid())return;clearTimeout(timer);timer=undefined;if(index+1<items.length)showPreview(index+1);else{previewing=false;status.textContent='Preview finished.';for(const v of display.querySelectorAll('video'))v.pause();}};
+    const advance=()=>{if(!valid())return;status.textContent='Playing sequence';if(seconds!==null){clearTimeout(timer);timer=setTimeout(finish,seconds*1000);}};
     if(!a){status.textContent='Media missing.';return;}
     if(a.mime==='text/plain'||a.mime==='text/html'){const p=document.createElement('p');p.textContent=a.mime==='text/plain'?(a.text||a.name):'Web page: '+a.name+' (preview placeholder)';display.append(p);advance();return;}
     try{
@@ -129,12 +130,13 @@ export function playlistEditor({old,assets,screens,form,save,api,esc,options}){
       if(typeof url!=='string'||!/^https:\/\//i.test(url))throw Error();
       const video=a.mime.startsWith('video/'),node=document.createElement(video?'video':'img');
       node.onerror=()=>{if(valid()){clearTimeout(timer);status.textContent='Preview unavailable. Use Next to continue.';}};
-      if(video){node.muted=true;node.playsInline=true;node.controls=true;node.preload='metadata';node.onplaying=()=>{if(valid()&&!timer)advance();};node.onpause=()=>{if(valid()&&!node.ended){clearTimeout(timer);timer=undefined;}};node.onended=()=>{if(valid()&&!timer)advance();};}
+      if(video){node.muted=true;node.playsInline=true;node.controls=true;node.preload='metadata';node.onplaying=()=>{if(valid()&&!timer)advance();};node.onpause=()=>{if(valid()&&!node.ended){clearTimeout(timer);timer=undefined;}};node.onended=finish;}
       else{node.alt=a.name;node.onload=()=>{if(valid())advance();};}
       display.append(node);node.src=url;
       if(video){timer=undefined;node.play().catch(()=>{if(valid())status.textContent='Press play to start this video.';});}
     }catch{if(valid())status.textContent='Preview unavailable. Use Next to continue.';}
   }
+  q('[data-add-all]').onclick=()=>{const matches=matchingAssets(),available=MAX_PLAYLIST_ITEMS-items.length,chosen=matches.slice(0,available);if(!chosen.length)return;stopPreview();for(const a of chosen)items.push({asset:a.id,seconds:null});selected=items.length-1;renderSequence();note(chosen.length+' items added'+(chosen.length<matches.length?' (playlist limit reached)':'')+'.');};
   q('[data-search]').oninput=()=>{limit=12;renderGallery();};
   q('[data-more]').onclick=()=>{limit+=12;renderGallery();};
   q('[data-preview]').onclick=()=>{stopPreview();showPreview(0);q('[data-stage]').scrollIntoView({block:'nearest'});};
