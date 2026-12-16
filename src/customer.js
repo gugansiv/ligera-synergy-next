@@ -1,6 +1,8 @@
 import { playlistEditor } from './playlist-editor.js';
 import { eligible, estimatedCost, localDate, activeBroadcast } from '../lib/playback.js';
-import { layouts, zones, activeRule } from '../lib/presentation.js';
+import { layouts, zones, activeRule, portraitLayouts, layoutNames, layoutWeights, validWeights, displayGrid } from '../lib/presentation.js';
+import QRCode from 'qrcode';
+import './screen-designer.css';
 import { activePlaylist } from '../lib/model.js';
 import './customer.css';
 
@@ -206,147 +208,70 @@ export function customer({
   function playlist(id) {
     return playlistEditor({old:list(id),assets,screens,form,api,esc,options,save:cmd=>save(cmd,state)});
   }
-  function designer() {
-    panel.innerHTML = '<div class="overview-head"><h1>Screen designer</h1></div>';
-    if (!playlists.length) {
-      panel.innerHTML +=
-        '<p>Create a playlist first.</p><button data-tab="Playlists">Open playlists</button>';
-      return;
-    }
-    panel.innerHTML +=
-      '<label>Playlist<select id="design-list">' +
-      options(playlists) +
-      '</select></label><div class="workbench design"><div><div id="artboard"></div><div class="presets"><button type="button" data-preset="1">Full screen</button><button type="button" data-preset="2c">Split</button><button type="button" data-preset="3b">Three zones</button></div><p id="targets"></p></div><form id="layout-form"></form></div>';
-    const pick = panel.querySelector('#design-list'),
-      editor = panel.querySelector('#layout-form'),
-      canvas = panel.querySelector('#artboard');
-    function load() {
-      const p = list(pick.value),
-        d = p.display || {};
-      const choices = Object.keys(layouts).map((id) => ({
-        id,
-        name:
-          { 1: 'Full screen', '2c': 'Split', '2b': 'Main + side', '3b': 'Three zones' }[id] ||
-          'Layout ' + id,
-      }));
-      editor.innerHTML =
-        '<h3>Zones</h3><label>Layout<select name="layout">' +
-        options(choices, d.layout || '1') +
-        '</select></label>' +
-        ['side', 'bottom']
-          .map(
-            (z) =>
-              '<label>' +
-              (z === 'side' ? 'Side' : 'Bottom') +
-              ' asset<select name="' +
-              z +
-              '">' +
-              options(assets, d[z]) +
-              '</select></label>'
-          )
-          .join('') +
-        '<label>Scrolling ticker<input name="ticker" maxlength="300" value="' +
-        esc(d.ticker) +
-        '"></label><label>Fit<select name="fit">' +
-        options(
-          [
-            { id: 'cover', name: 'Fill' },
-            { id: 'contain', name: 'Fit' },
-            { id: 'fill', name: 'Stretch' },
-          ],
-          d.fit || 'cover'
-        ) +
-        '</select></label><label>Transition<select name="fade">' +
-        options(
-          [
-            { id: 'off', name: 'Cut' },
-            { id: 'on', name: 'Fade' },
-          ],
-          d.fade ? 'on' : 'off'
-        ) +
-        '</select></label><label class="recipient"><input type="checkbox" name="sound" ' +
-        (d.sound ? 'checked' : '') +
-        '>Main video sound</label><small>Some players require a tap before audio can start.</small><button>Publish layout</button>';
-      const affected = screens.filter(
-        (sc) =>
-          sc.playlist === p.id ||
-          sc.schedule?.playlist === p.id ||
-          sc.rules?.some((r) => r.playlist === p.id)
-      );
-      panel.querySelector('#targets').textContent =
-        'Layout preview · 16:9 · Muted. Publishing updates this playlist everywhere it is assigned. ' +
-        (affected.length ? affected.map((s) => s.name).join(', ') : 'No screens assigned.');
-      function settings() {
-        const values = Object.fromEntries(new FormData(editor));
-        return {
-          rotate: 0,
-          ...d,
-          ...values,
-          fade: values.fade === 'on',
-          sound: values.sound === 'on',
-        };
+  function designer(){
+    panel.innerHTML='<section class="sd"><header class="sd-header"><div><h1>Screen designer</h1><p>Choose a layout, arrange your content and preview it before publishing.</p></div></header></section>';
+    const root=panel.querySelector('.sd');
+    if(!playlists.length){root.innerHTML+='<p>Create a playlist first.</p><button data-tab="Playlists">Open playlists</button>';return;}
+    root.innerHTML+='<label class="sd-playlist">Playlist<select id="design-list">'+options(playlists)+'</select></label><div class="sd-workspace"><div class="sd-preview"><div class="sd-preview-head"><strong>Display preview</strong><span data-resolution></span></div><div class="sd-stage"><div id="artboard"></div></div><p id="targets"></p></div><form id="layout-form"></form></div>';
+    const pick=root.querySelector('#design-list'),editor=root.querySelector('#layout-form'),canvas=root.querySelector('#artboard');
+    const labels={main:'Main playlist',side:'Additional media',bottom:'Banner media'};
+    let generation=0;
+    function load(){
+      const p=list(pick.value),d=p.display||{},hasDisplay=!!p.display;
+      const initial=hasDisplay?(d.orientation||'auto'):'portrait';
+      let orientation=initial,layout=d.layout||'p-full',weights=validWeights(layout,d.weights)?[...d.weights]:layoutWeights(layout);
+      const select=(key,title,items,value,blank=false)=>'<label>'+title+'<select name="'+key+'">'+(blank?'<option value="">Choose media</option>':'')+options(items,value)+'</select></label>';
+      const input=(key,title,type,value,max='')=>'<label>'+title+'<input name="'+key+'" type="'+type+'" value="'+esc(value||'')+'" '+max+'></label>';
+      editor.innerHTML='<section class="sd-section"><h2>1. Display format</h2><div class="sd-orientation" role="group" aria-label="Display orientation">'+[['portrait','Portrait · 9:16'],['landscape','Landscape · 16:9'],['auto','Match display']].map(([v,n])=>'<button type="button" class="quiet" data-orientation="'+v+'">'+n+'</button>').join('')+'</div>'+select('resolution','Preview resolution',[{id:'1080',name:'Full HD'},{id:'2160',name:'4K UHD'}],d.resolution||'1080')+'<small>Resolution is a preview label. The player uses the connected display’s available pixels.</small></section><section class="sd-section"><h2>2. Layout template</h2><div class="sd-templates"></div><div data-sizes></div></section><section class="sd-section"><h2>3. Content zones</h2><p>Main zone plays the selected playlist.</p>'+['side','bottom'].map(z=>select(z,labels[z],assets,d[z],true)).join('')+select('fit','Media fit',[{id:'contain',name:'Fit · show entire media'},{id:'cover',name:'Fill · crop edges'},{id:'fill',name:'Stretch'}],d.fit||'contain')+select('fade','Transition',[{id:'off',name:'Cut'},{id:'on',name:'Fade'}],d.fade?'on':'off')+'<label class="sd-check"><input type="checkbox" name="sound" '+(d.sound?'checked':'')+'> Main video sound</label></section><details class="sd-section"><summary>4. Branding and extras</summary>'+select('logo','Corner logo',assets.filter(a=>a.mime.startsWith('image/')),d.logo,true)+input('ticker','Scrolling message','text',d.ticker,'maxlength="300"')+input('qr','QR code link (optional)','url',d.qr,'maxlength="512"')+'<label class="sd-check"><input type="checkbox" name="clock" '+(d.clock?'checked':'')+'> Show London clock</label></details><div class="sd-actions"><button type="button" class="quiet" data-full-preview>Full-screen preview</button><button type="submit">Publish layout</button></div>';
+      const affected=screens.filter(sc=>sc.playlist===p.id||sc.schedule?.playlist===p.id||sc.rules?.some(r=>r.playlist===p.id));
+      const fields=editor.elements;
+      // Retain the existing saved layout even when switching between preview modes.
+      function format(){return orientation==='auto'?(portraitLayouts.includes(layout)||layout==='2bp'||layout==='2ap'?'portrait':'landscape'):orientation;}
+      function templates(){
+        const portrait=format()==='portrait';
+        const choices=portrait?portraitLayouts:Object.keys(layouts).filter(k=>!portraitLayouts.includes(k)&&!['2ap','2bp'].includes(k));
+        if(!choices.includes(layout))choices.unshift(layout);
+        const host=editor.querySelector('.sd-templates');
+        host.innerHTML=choices.map(k=>{
+          const [cols,rows,areas]=layouts[k];
+          return '<button type="button" class="quiet sd-template" data-layout="'+esc(k)+'" aria-pressed="'+(k===layout)+'"><span class="sd-template-mini '+(portrait?'vertical':'')+'" style="grid-template-columns:'+esc(cols)+';grid-template-rows:'+esc(rows)+';grid-template-areas:'+esc(areas)+'">'+zones(k).map(z=>'<i class="sd-zone-'+z+'" style="grid-area:'+z+'"></i>').join('')+'</span><span>'+esc(layoutNames[k]||k)+'</span></button>';
+        }).join('');
+        for(const b of host.querySelectorAll('[data-layout]'))b.onclick=()=>{layout=b.dataset.layout;weights=layoutWeights(layout);templates();sizes();preview();};
+        for(const b of editor.querySelectorAll('[data-orientation]'))b.setAttribute('aria-pressed',String(b.dataset.orientation===orientation));
       }
-      function preview() {
-        const data = settings(),
-          [cols, rows, areas] = layouts[data.layout],
-          parts = zones(data.layout);
-        for (const z of ['side', 'bottom'])
-          editor.elements[z].closest('label').hidden = !parts.includes(z);
-        panel
-          .querySelectorAll('[data-preset]')
-          .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.preset === data.layout)));
-        canvas.innerHTML =
-          '<div class="art-grid">' +
-          parts
-            .map(
-              (z) =>
-                '<div class="still" style="grid-area:' +
-                z +
-                '">' +
-                media(
-                  z === 'main' ? currentItem(p, affected[0]?.id) || p.items[0].asset : data[z],
-                  data.fit
-                ) +
-                '</div>'
-            )
-            .join('') +
-          '</div>' +
-          (data.ticker ? '<div class="crawl">' + esc(data.ticker) + '</div>' : '');
-        Object.assign(canvas.firstChild.style, {
-          gridTemplateColumns: cols,
-          gridTemplateRows: rows,
-          gridTemplateAreas: areas,
-        });
-        hydrate(canvas);
+      function sizes(){
+        const host=editor.querySelector('[data-sizes]');
+        if(!weights||weights.length<2){host.innerHTML='';return;}
+        const order=layouts[layout][2].match(/main|side|bottom/g);
+        host.innerHTML='<details class="sd-size"><summary>Adjust zone sizes</summary>'+weights.map((n,i)=>'<label>'+labels[order[i]]+'<span class="sd-slider"><input type="range" min="1" max="10" step="1" value="'+n+'" data-weight="'+i+'"><output>'+n+'</output></span></label>').join('')+'<button type="button" class="quiet" data-reset-sizes>Reset sizes</button></details>';
+        for(const r of host.querySelectorAll('[data-weight]'))r.oninput=()=>{weights[Number(r.dataset.weight)]=Number(r.value);r.nextElementSibling.textContent=r.value;preview();};
+        host.querySelector('[data-reset-sizes]').onclick=()=>{weights=layoutWeights(layout);sizes();preview();};
       }
-      for (const preset of panel.querySelectorAll('[data-preset]'))
-        preset.onclick = () => {
-          editor.elements.layout.value = preset.dataset.preset;
-          preview();
-        };
-      editor.oninput = preview;
-      editor.onsubmit = async (e) => {
-        e.preventDefault();
-        const button = editor.querySelector('button');
-        button.disabled = true;
-        try {
-          await save({
-            action: 'playlist',
-            id: p.id,
-            name: p.name,
-            items: p.items,
-            display: settings(),
-          });
-        } catch (err) {
-          notice(err.message);
-        } finally {
-          button.disabled = false;
-        }
+      function settings(){
+        const fd=new FormData(editor),data={rotate:0,...d,orientation,resolution:fd.get('resolution'),layout,side:fields.side.value||null,bottom:fields.bottom.value||null,logo:fd.get('logo')||null,ticker:fd.get('ticker')||'',qr:fd.get('qr')||'',clock:fd.has('clock'),fit:fd.get('fit'),fade:fd.get('fade')==='on',sound:fd.has('sound')};
+        delete data.weights;if(validWeights(layout,weights))data.weights=[...weights];return data;
+      }
+      function preview(){
+        const data=settings(),portrait=format()==='portrait',[cols,rows,areas]=displayGrid(data),parts=zones(layout),token=++generation;
+        canvas.dataset.format=portrait?'portrait':'landscape';
+        root.querySelector('[data-resolution]').textContent=(portrait?'9:16':'16:9')+' · '+(data.resolution==='2160'?(portrait?'2160 × 3840':'3840 × 2160'):(portrait?'1080 × 1920':'1920 × 1080'));
+        root.querySelector('#targets').textContent='Preview is muted. Publishing updates this playlist on: '+(affected.length?affected.map(sc=>sc.name).join(', '):'No assigned screens.');
+        for(const z of ['side','bottom']){const visible=parts.includes(z);fields[z].closest('label').hidden=!visible;fields[z].required=visible;fields[z].disabled=!visible;}
+        canvas.innerHTML='<div class="sd-art-grid">'+parts.map(z=>'<div class="sd-art-zone" style="grid-area:'+z+'">'+media(z==='main'?(currentItem(p,affected[0]?.id)||p.items[0]?.asset):data[z],data.fit)+'</div>').join('')+'</div>'+(data.ticker?'<div class="sd-ticker">'+esc(data.ticker)+'</div>':'')+(data.logo?'<div class="sd-logo">'+media(data.logo,'contain')+'</div>':'')+(data.clock?'<span class="sd-clock">'+esc(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',hour:'2-digit',minute:'2-digit'}).format(new Date()))+'</span>':'')+(data.qr?'<img class="sd-qr" alt="QR code preview" hidden>':'');
+        Object.assign(canvas.firstElementChild.style,{gridTemplateColumns:cols,gridTemplateRows:rows,gridTemplateAreas:areas});hydrate(canvas);
+        if(data.qr){try{const u=new URL(data.qr);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password&&data.qr.length<=512)QRCode.toDataURL(data.qr,{width:256,margin:2,errorCorrectionLevel:'M'}).then(url=>{if(token!==generation||!canvas.isConnected)return;const el=canvas.querySelector('.sd-qr');if(el){el.src=url;el.hidden=false;}}).catch(()=>{});}catch{}}
+      }
+      for(const b of editor.querySelectorAll('[data-orientation]'))b.onclick=()=>{orientation=b.dataset.orientation;if(orientation==='portrait'&&!portraitLayouts.includes(layout)){layout='p-full';weights=layoutWeights(layout);}if(orientation==='landscape'&&portraitLayouts.includes(layout)){layout='1';weights=null;}templates();sizes();preview();};
+      editor.oninput=e=>{if(!e.target.matches('[data-weight]'))preview();};
+      editor.querySelector('[data-full-preview]').onclick=async()=>{try{if(canvas.requestFullscreen)await canvas.requestFullscreen();else notice('Full-screen preview is unavailable on this browser.');}catch{notice('Full-screen preview is unavailable.');}};
+      editor.onsubmit=async e=>{
+        e.preventDefault();const button=editor.querySelector('[type=submit]');button.disabled=true;
+        try{await save({action:'playlist',id:p.id,name:p.name,items:p.items,display:settings()});}
+        catch(err){notice(err.message);}finally{button.disabled=false;}
       };
-      preview();
+      templates();sizes();preview();
     }
-    pick.onchange = load;
-    load();
+    pick.onchange=load;load();
   }
   function broadcast() {
     const b = state.broadcast,
