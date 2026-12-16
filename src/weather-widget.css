@@ -17,3 +17,27 @@
 .sd .signage-weather{font-size:clamp(8px,1.2vw,13px)}
 .sd #artboard:fullscreen .signage-weather{font-size:clamp(10px,1.45vmin,24px)}
 #stage:has(.pairing) .signage-weather{display:none!important}
+
+.signage-weather[data-style="2"]{background:#293d70;color:#fff}
+.signage-weather[data-style="3"]{background:#f5f7fa;color:#202a35;border-color:#b9c6d1}
+.signage-weather[data-style="3"] .weather-credit{color:#526173}
+.signage-weather[data-style="4"]{background:#172723}
+.signage-weather[data-style="5"],.signage-weather[data-style="12"]{background:#193b53;display:flex;align-items:center;flex-wrap:wrap;gap:.6em}
+.signage-weather[data-style="6"]{background:#233c61;text-align:center}
+.signage-weather[data-style="6"] .weather-current{flex-direction:column}
+.signage-weather[data-style="6"] .weather-days{display:grid}
+.signage-weather[data-style="6"] .weather-days>div{display:flex;justify-content:space-between;align-items:center}
+.signage-weather[data-style="7"]{background:#151c29;text-align:center}
+.signage-weather[data-style="7"] .weather-current{justify-content:center}
+.signage-weather[data-style="8"],.signage-weather[data-style="11"]{background:#19293f;min-width:38%}
+.signage-weather[data-style="9"]{background:#11383b}
+.signage-weather[data-style="10"]{background:#302443}
+.weather-clock{font-size:1.8em;font-variant-numeric:tabular-nums}
+.weather-date,.weather-detail,.weather-metric{font-size:.8em}
+.weather-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35em;border-top:1px solid #ffffff30;padding-top:.4em}
+.weather-heading{font-size:.9em}.weather-aqi{font-size:1.2em}
+.weather-hourly{display:grid;gap:.5em}
+.weather-bars{display:flex;gap:.25em;justify-content:space-between;height:5.5em;align-items:stretch}
+.weather-bar{display:flex;flex:1;min-width:0;flex-direction:column;justify-content:flex-end;align-items:center;gap:.15em}
+.weather-bar-value,.weather-hour{font-size:.62em;white-space:nowrap}
+.weather-fill{display:block;width:65%;max-height:70%;background:#8dbbf8;border-radius:.2em .2em 0 0}
