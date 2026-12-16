@@ -5,6 +5,7 @@ import { localDate } from '../lib/playback.js';
 import { openLink, closeLink } from './wifi.js';
 import { requestJSON, latestRequest } from './network.js';
 import { hostingPage } from './hosting.js';
+import { infrastructurePage } from './infrastructure.js';
 import { showPlanner } from './planner.js';
 import { supportPage } from './support.js';
 import { attachCamera } from './pair-camera.js';
@@ -96,7 +97,7 @@ async function refresh() {
   const adminEntry = sessionStorage.getItem('studioAdminEntry') === '1';
   const target = state
     ? tab
-    : sessionStorage.getItem('studioPage') || (adminEntry ? 'Dashboard' : 'Overview');
+    : (location.pathname === '/admin/infrastructure' ? 'Infrastructure' : sessionStorage.getItem('studioPage')) || (adminEntry ? 'Dashboard' : 'Overview');
   const live =
     liveView(target) || quickPair || scannedCode || sessionStorage.getItem('openStudioOnce');
   // Start independent reads together. Keep errors attached even if the workspace fails first.
@@ -114,7 +115,7 @@ async function refresh() {
     tab =
       state.global && sessionStorage.getItem('openStudioOnce')
         ? 'Screens'
-        : sessionStorage.getItem('studioPage') || (state.global ? 'Dashboard' : 'Overview');
+        : (state.global && location.pathname === '/admin/infrastructure' ? 'Infrastructure' : sessionStorage.getItem('studioPage')) || (state.global ? 'Dashboard' : 'Overview');
   }
   sessionStorage.removeItem('openStudioOnce');
   $('#signed-role').textContent = state.global
@@ -276,6 +277,7 @@ function icon(name) {
   name =
     {
       'Hosting & usage': 'Reports',
+      'Infrastructure': 'Reports',
       'Campaign planner': 'Playlists',
       Dashboard: 'Overview',
       Contacts: 'Accounts',
@@ -346,7 +348,7 @@ function draw(dashboard) {
   stopSupport?.();
   stopSupport = null;
   const ui = workspaceViews({ state, esc, btn, more, seen, listName, currentList });
-  const platformTabs = ['Dashboard', 'Businesses', 'Contacts', 'Activity', 'Hosting & usage'];
+  const platformTabs = ['Dashboard', 'Businesses', 'Contacts', 'Activity', 'Hosting & usage', 'Infrastructure'];
   const sectionNames = {
     Dashboard: 'CRM dashboard',
     Businesses: 'Businesses',
@@ -440,6 +442,10 @@ function draw(dashboard) {
       },
     });
     openTicket = null;
+    return;
+  }
+  if (state.global && tab === 'Infrastructure') {
+    infrastructurePage({ panel, api, esc });
     return;
   }
   if (state.global && tab === 'Hosting & usage') {
