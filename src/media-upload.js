@@ -1,5 +1,6 @@
 import { types } from '../lib/model.js';
 import './media-upload.css';
+import { uploadFailure, retryUploadAuthorization } from '../lib/upload-recovery.js';
 
 const MAX_BYTES = 250 * 1024 * 1024;
 const MAX_FILES = 10;
@@ -82,7 +83,7 @@ export function mediaUpload({dialog,modal,body,transfer,commit,onDone,isCurrent,
         try{
           if(!r.uploaded){
             r.phase='uploading';r.percent=0;r.label='Connecting to storage…';update();
-            r.path=await transfer(r.file,p=>{if(disposed)return;r.percent=Math.max(r.percent,Math.min(100,Math.max(0,Number(p)||0)));r.label='Uploading · '+Math.floor(r.percent)+'%';update();});
+            r.path=await transfer(r.file,p=>{if(disposed)return;r.percent=Math.max(r.percent,Math.min(100,Math.max(0,Number(p)||0)));r.label='Uploading · '+Math.floor(r.percent)+'%';update();}, (authorize)=>retryUploadAuthorization(authorize,()=>isCurrent()&&!disposed,()=>{r.label='Storage temporarily unavailable · retrying…';update();}));
             r.uploaded=true;r.percent=100;
           }
           if(!isCurrent()||disposed)throw Error('Session or business changed.');
@@ -90,8 +91,7 @@ export function mediaUpload({dialog,modal,body,transfer,commit,onDone,isCurrent,
           await commit(r.file,r.path);
           r.phase='done';r.label='Added to media library';r.percent=100;update();
         }catch(e){
-          r.phase='failed';r.label=r.uploaded?'File transferred, library save failed. Retry to finish.':'Upload failed. Check storage or connection and retry.';
-          if(e.status===401||e.status===403)r.label='Access expired or denied. Sign in again.';
+          r.phase='failed';r.label=uploadFailure(e,r.uploaded);
           update();if(!isCurrent()||disposed)break;
         }
       }
