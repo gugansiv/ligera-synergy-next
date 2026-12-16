@@ -1223,19 +1223,17 @@ async function act(action, id, kind) {
       dialog, modal, body, isCurrent,
       scope: tenant ? 'Private business media' : 'Public display media',
       setWorking: value => {working = value;},
-      transfer: async (file, progress) => {
+      transfer: async (file, progress, retryAuthorization) => {
         if (!isCurrent()) throw Error('Session or business changed.');
         const path = 'media/' + (tenant ? tenant + '/' : '') + crypto.randomUUID() + '.' + types[file.type];
-        const { upload } = await import('@vercel/blob/client');
+        const { put } = await import('@vercel/blob/client');
+        const { clientToken } = await retryAuthorization(() => api('upload', {action:'authorize', pathname:path, mime:file.type, size:file.size}, studio));
+        if (!clientToken) throw Error('Storage authorization unavailable.');
         if (!isCurrent()) throw Error('Session or business changed.');
-        await upload(path, file, {
+        await put(path, file, {
           access: tenant ? 'private' : 'public',
-          handleUploadUrl: '/api/upload',
-          headers: {
-            'x-studio-browser': '1',
-            'x-access-token': token === 'browser' ? '' : token,
-            'x-studio': studio,
-          },
+          token: clientToken,
+          contentType: file.type,
           multipart: file.size > 5 * 1024 * 1024,
           onUploadProgress: p => progress(p.percentage),
         });
