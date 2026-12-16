@@ -41,3 +41,5 @@
 .weather-bar{display:flex;flex:1;min-width:0;flex-direction:column;justify-content:flex-end;align-items:center;gap:.15em}
 .weather-bar-value,.weather-hour{font-size:.62em;white-space:nowrap}
 .weather-fill{display:block;width:65%;max-height:70%;background:#8dbbf8;border-radius:.2em .2em 0 0}
+
+.signage-weather[data-position=top-banner]{top:3%;left:3%;right:3%;max-width:none;display:flex;align-items:center;flex-wrap:wrap}
