@@ -1,0 +1,19 @@
+.signage-weather{position:absolute;z-index:1;display:grid;gap:.3em;padding:.5em .7em;background:#12221eeb;color:white;border:1px solid #ffffff30;border-radius:.5em;max-width:56%;font:500 clamp(9px,1.45vmin,24px)/1.2 system-ui;text-align:left;pointer-events:none;overflow:hidden}
+.signage-weather[hidden]{display:none!important}
+.signage-weather[data-position=top-left]{top:3%;left:3%}
+.signage-weather[data-position=top-right]{top:3%;right:3%}
+.signage-weather[data-position=bottom-left]{bottom:5%;left:3%}
+.signage-weather[data-position=bottom-right]{bottom:5%;right:3%}
+.signage-weather[data-position=banner]{bottom:5%;left:3%;right:3%;max-width:none}
+.weather-current{display:flex;gap:.5em;align-items:center}
+.weather-current>div{display:grid;gap:.14em;min-width:0}
+.weather-temperature{font-size:1.8em;line-height:1.1}
+.weather-icon{font-size:1.8em;line-height:1.15}
+.weather-place,.weather-condition{font-size:.85em;overflow-wrap:anywhere}
+.weather-days{display:flex;gap:.5em;justify-content:space-between;border-top:1px solid #ffffff30;padding-top:.4em}
+.weather-days>div{display:grid;justify-items:center;gap:.2em;min-width:0;font-size:.85em}
+.weather-range{white-space:nowrap;font-size:.85em}
+.weather-credit{font-size:.6em;color:#e2e8e4;opacity:.85}
+.sd .signage-weather{font-size:clamp(8px,1.2vw,13px)}
+.sd #artboard:fullscreen .signage-weather{font-size:clamp(10px,1.45vmin,24px)}
+#stage:has(.pairing) .signage-weather{display:none!important}
