@@ -1,4 +1,5 @@
 import './studio-polish.css';
+import { mediaUpload } from './media-upload.js';
 import { publishSchedule } from './publish-schedule.js';
 import { customer } from './customer.js';
 import { localDate } from '../lib/playback.js';
@@ -514,6 +515,7 @@ function draw(dashboard) {
           btn('upload', 'Upload media') +
           '</div>'
       ) +
+      '<p class="media-library-intro"><strong>' + state.assets.length + '</strong> media items · Upload images or videos, then add them to playlists.</p>' +
       library.toolbar +
       '<div id="asset-results">' +
       library.results +
@@ -1164,41 +1166,49 @@ async function act(action, id, kind) {
     return;
   }
   if (action === 'screen') return registerScreen();
-  if (action === 'upload')
-    form(
-      'Upload media',
-      label(
-        (state.studio && state.studio !== 'cafe' ? 'Private' : 'Public') +
-          ' image or video · up to 250 MB',
-        '<input type="file" name="file" accept="' + Object.keys(types).join(',') + '" required>'
-      ) + '<progress id="progress" max="100" value="0"></progress>',
-      'Upload',
-      async (fd) => {
-        const f = fd.get('file');
-        if (!types[f.type] || f.size > 250 * 1024 * 1024)
-          throw Error('Choose a supported image or video under 250 MB.');
-        const tenant = state.studio && state.studio !== 'cafe' ? state.studio : '';
-        const path =
-          'media/' + (tenant ? tenant + '/' : '') + crypto.randomUUID() + '.' + types[f.type];
-        try {
-          const { upload } = await import('@vercel/blob/client');
-          await upload(path, f, {
-            access: tenant ? 'private' : 'public',
-            handleUploadUrl: '/api/upload',
-            headers: {
-              'x-studio-browser': '1',
-              'x-access-token': token === 'browser' ? '' : token,
-              'x-studio': tenant || 'cafe',
-            },
-            multipart: f.size > 5 * 1024 * 1024,
-            onUploadProgress: (p) => ($('#progress').value = p.percentage),
-          });
-        } catch {
-          throw Error('The upload failed. Check your connection and try again.');
+  if (action === 'upload') {
+    if (!may(state, 'media') || state.platformOnly) throw Error('Media editing permission required.');
+    const generation = sessionGeneration;
+    const studio = state.studio || 'cafe';
+    const tenant = studio === 'cafe' ? '' : studio;
+    const isCurrent = () => generation === sessionGeneration && token && (state?.studio || 'cafe') === studio && !state?.platformOnly;
+    return mediaUpload({
+      dialog, modal, body, isCurrent,
+      scope: tenant ? 'Private business media' : 'Public display media',
+      setWorking: value => {working = value;},
+      transfer: async (file, progress) => {
+        if (!isCurrent()) throw Error('Session or business changed.');
+        const path = 'media/' + (tenant ? tenant + '/' : '') + crypto.randomUUID() + '.' + types[file.type];
+        const { upload } = await import('@vercel/blob/client');
+        if (!isCurrent()) throw Error('Session or business changed.');
+        await upload(path, file, {
+          access: tenant ? 'private' : 'public',
+          handleUploadUrl: '/api/upload',
+          headers: {
+            'x-studio-browser': '1',
+            'x-access-token': token === 'browser' ? '' : token,
+            'x-studio': studio,
+          },
+          multipart: file.size > 5 * 1024 * 1024,
+          onUploadProgress: p => progress(p.percentage),
+        });
+        return path;
+      },
+      commit: async (file, path) => {
+        for (let attempt=0;attempt<2;attempt++) {
+          if (!isCurrent()) throw Error('Session or business changed.');
+          const current = await api('workspace?summary=1', undefined, studio);
+          if (!isCurrent()) throw Error('Session or business changed.');
+          if (current.assets.some(a=>a.path===path)) return;
+          try {
+            await api('workspace', {action:'asset',name:file.name.slice(0,100),mime:file.type,path,version:current.version},studio);
+            return;
+          } catch (e) {if (e.status!==409||attempt) throw e;}
         }
-        await save({ action: 'asset', name: f.name.slice(0, 100), mime: f.type, path });
-      }
-    );
+      },
+      onDone: async () => {if (isCurrent()) await refresh();},
+    });
+  }
   if (action === 'playlist') customerTools().playlist(id);
   if (action === 'publish') {
     if (!state.playlists.length) throw Error('Create a playlist first.');
