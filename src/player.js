@@ -12,7 +12,7 @@ import {
   canPlay,
   playableFeed,
 } from './offline.js';
-import { layouts, zones, displayGrid } from '../lib/presentation.js';
+import { layouts, zones, displayGrid, playerGeometry } from '../lib/presentation.js';
 import QRCode from 'qrcode';
 import { renderWeather } from './weather-widget.js';
 import './weather-widget.css';
@@ -83,6 +83,16 @@ function updateExtras(widgets,news){const key=JSON.stringify([widgets||{},news||
 setInterval(()=>extraTick?.(),1000);
 function updateWeather(config,result){weatherConfig=config||null;weatherResult=result||null;renderWeather(document.querySelector('#display-weather'),weatherConfig,weatherResult);}
 setInterval(()=>{if(weatherConfig)renderWeather(document.querySelector('#display-weather'),weatherConfig,weatherResult);},60000);
+let currentDisplay;
+function applyGeometry() {
+  if (!currentDisplay) return;
+  const stage = document.querySelector('#stage');
+  const geometry = playerGeometry(currentDisplay, window.innerWidth, window.innerHeight);
+  stage.classList.toggle('sideways', geometry.sideways);
+  stage.dataset.orientation = geometry.fillViewport ? 'auto' : geometry.orientation;
+  stage.style.transform = 'translate(-50%,-50%) rotate(' + geometry.rotation + 'deg)';
+}
+window.addEventListener('resize', applyGeometry);
 function configure(display = {}, regions = {}) {
   const stage = document.querySelector('#stage'),
     grid = document.querySelector('#zones'),
@@ -93,12 +103,9 @@ function configure(display = {}, regions = {}) {
     gridTemplateRows: rows,
     gridTemplateAreas: areas,
   });
-  const rotation = display.rotate || 0,
-    sideways = rotation % 180 !== 0;
-  stage.classList.toggle('sideways', sideways);
-  stage.dataset.orientation=display.orientation||'auto';
+  currentDisplay = display;
+  applyGeometry();
   stage.style.backgroundColor=display.background||'';
-  stage.style.transform = 'translate(-50%,-50%) rotate(' + rotation + 'deg)';
   fit = display.fit || 'cover';
   fading = !!display.fade;
   main.style.gridArea = 'main';
