@@ -37,40 +37,10 @@
               <button type="button" id="show" aria-controls="password">Show</button>
             </div>
           </div>
-          <div id="pairing" hidden>
-            <canvas id="qr" aria-label="Authenticator setup QR code"></canvas>
-            <p>
-              Scan this private QR code in your authenticator app. Enter the new code below within 5
-              minutes.
-            </p>
-          </div>
-          <div id="mfa" hidden>
-            <label for="code">Six-digit authenticator code</label>
-            <input
-              id="code"
-              name="code"
-              autocomplete="one-time-code"
-              inputmode="numeric"
-              pattern="[0-9]{6}"
-              maxlength="6"
-              placeholder="000000"
-              disabled
-            />
-          </div>
-          <label id="trust" hidden
-            ><input type="checkbox" id="remember" />
-            <span
-              >Use a code next time on this browser<small
-                >Trust for 30 days. Only on a private device.</small
-              ></span
-            >
-          </label>
           <p id="error" role="alert"></p>
           <button id="submit" type="submit" disabled>
             Sign in as administrator <span aria-hidden="true">→</span>
           </button>
-          <button type="button" id="switch" hidden>Use password</button>
-          <button type="button" id="forget" hidden>Forget this browser</button>
           <noscript>Enable JavaScript to sign in.</noscript>
         </form>
         <footer>Business owner or team member? <a href="/">Sign in to Studio</a></footer>
