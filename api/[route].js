@@ -212,6 +212,7 @@ export default async function handler(req, res) {
       requireAccess(ctx,'playlists');
       const location=req.query.location;
       if(!validWeather({location,units:'c',mode:'current',position:'top-left'}))fail('Choose a valid city or postcode.');
+      await limitPublicRequest(req,res,'weatherPreview');
       return res.json(await getWeather(location));
     }
     if (route === 'workspace' && method === 'POST') {
