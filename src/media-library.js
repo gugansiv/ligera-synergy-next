@@ -1,5 +1,3 @@
-import './media-library.css';
-
 export function mediaKind(mime) {
   if (typeof mime !== 'string') return 'File';
   if (mime.startsWith('image/')) return 'Image';
