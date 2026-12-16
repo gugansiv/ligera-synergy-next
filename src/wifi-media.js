@@ -1,4 +1,5 @@
 import { types } from '../lib/model.js';
+import { validDuration } from '../lib/playlist-timing.js';
 import { stageLoop } from './offline.js';
 
 // Only an ordered main loop can cross devices. Never accept an external URL,
@@ -12,9 +13,7 @@ export function validateLoop(items) {
       !item ||
       typeof item.name !== 'string' ||
       item.name.length > 255 ||
-      !Number.isInteger(item.seconds) ||
-      item.seconds < 1 ||
-      item.seconds > 3600
+      !validDuration(item.seconds)
     )
       throw Error('Invalid clip details.');
     const { name, seconds, mime, size, text } = item;
