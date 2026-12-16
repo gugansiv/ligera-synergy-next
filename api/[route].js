@@ -36,6 +36,7 @@ import {
 import { admin, screenKey, device, sign } from '../lib/auth.js';
 import { empty, activePlaylist, fail, types } from '../lib/model.js';
 import { playlistActive } from '../lib/playlist-timing.js';
+import { getWeather, validWeather } from '../lib/weather.js';
 
 async function read(path) {
   const r = await get(path, { access: 'private', useCache: false });
@@ -79,6 +80,7 @@ const methods = {
   feed: getOnly,
   played: postOnly,
   preview: getOnly,
+  'weather-preview': getOnly,
 };
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -142,6 +144,7 @@ export default async function handler(req, res) {
         databaseConfigured: Boolean(process.env.DATABASE_URL),
         storageConfigured: Boolean(process.env.BLOB_READ_WRITE_TOKEN),
         publicMediaConfigured: Boolean(process.env.SIGNAGE_MEDIA_READ_WRITE_TOKEN),
+        weatherConfigured: Boolean(process.env.WEATHER_API_KEY),
       });
     if (route === 'session' || route === 'admin-session') {
       // Keep the documented password-only REST flow for non-browser clients.
@@ -204,6 +207,12 @@ export default async function handler(req, res) {
       if (route === 'workspace' && method === 'GET')
         return res.json({ ...empty(), ...ctx, version: 'new' });
       fail('Select a business first.', 410);
+    }
+    if(route==='weather-preview'){
+      requireAccess(ctx,'playlists');
+      const location=req.query.location;
+      if(!validWeather({location,units:'c',mode:'current',position:'top-left'}))fail('Choose a valid city or postcode.');
+      return res.json(await getWeather(location));
     }
     if (route === 'workspace' && method === 'POST') {
       if (['licence','activateScreen','requestScreen','paymentTicket'].includes(b.action)) fail('Screen licensing has been retired.', 410);
@@ -389,7 +398,7 @@ export default async function handler(req, res) {
         .digest('base64url');
       // Refresh temporary media links before the minimum remaining delegation lifetime.
       const period = sources.some((a) => a.path && !a.url) ? Math.floor(Date.now() / 180000) : 0;
-      const version = revision + '.' + period + '.' + (broadcast?.id || '-');
+      const version = revision + '.' + period + '.' + (broadcast?.id || '-') + (display.weather?'.w'+Math.floor(Date.now()/900000):'');
       res.setHeader('X-Feed-Version', version);
       if (req.headers['x-feed-version'] === version) return res.status(204).end();
       const assets = new Map(await mapLimited([...ids], async (id) => [id, await describe(id)]));
@@ -402,6 +411,7 @@ export default async function handler(req, res) {
       );
       return res.json({
         broadcast,
+        ...(display.weather?{weather:await getWeather(display.weather.location).catch(()=>({status:'unavailable'}))}:{}),
         screen: sc.name,
         wifiKey: sign('wifi-link.' + studio),
         playlist: list?.name || null,
