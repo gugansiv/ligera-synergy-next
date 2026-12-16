@@ -44,7 +44,7 @@ function fixture(founder = false) {
     };
     let cookie;
     const res = { json: (data) => data, setHeader: (_, v) => (cookie = v) };
-    await prepareBrowserSession(req, res, { read: async () => (revoked ? {} : null) });
+    await prepareBrowserSession(req, res, { read: async () => (revoked ? {} : null), issueSessionCookie: true });
     const body = await profile(req, res, store);
     return { body, cookie };
   }
