@@ -27,22 +27,23 @@ export function widgetLibrary(editor,display,onChange){
   details.hidden=false;
   const w=widgets[id]||{...defaults};
   const name=widgetCatalog.find(x=>x.id===id).name;
-  const local=new Date(Date.parse(w.target||defaults.target));local.setMinutes(local.getMinutes()-local.getTimezoneOffset());
+  const local=new Date(Number.isFinite(Date.parse(w.target))?Date.parse(w.target):Date.parse(defaults.target));local.setMinutes(local.getMinutes()-local.getTimezoneOffset());
   details.innerHTML='<div class="widget-settings-head"><strong>'+name+'</strong><button type="button" class="quiet" data-close-widget aria-label="Close widget settings">×</button></div><label class="sd-check"><input type="checkbox" data-enable-widget '+(widgets[id]?'checked':'')+'> Show on screen</label><div data-widget-controls>'+select('wxPosition','Position',positions.map((p,i)=>[p,positionNames[i]]),w.position)+select('wxTheme','Appearance',[['dark','Dark'],['light','Light'],['glass','Glass']],w.theme)+select('wxSize','Widget size',[['small','Small'],['medium','Medium'],['large','Large']],w.size)+(id==='clock'||id==='date'?select('wxStyle','Style',(id==='clock'?clockStyles:dateStyles).map((s,i)=>[i+1,s]),w.style)+select('wxZone','Time zone',[...new Set([w.timezone||'Europe/London','Europe/London','UTC','Europe/Paris','Asia/Kolkata','America/New_York','Asia/Dubai','Asia/Singapore','Australia/Sydney'])].map(z=>[z,z.replaceAll('_',' ')]),w.timezone)+(id==='clock'?select('wxFormat','Time format',[['24','24-hour'],['12','12-hour']],w.format):''):id==='countdown'?input('wxLabel','Countdown title','text',w.label,'maxlength="80"')+input('wxTarget','End time (your device time zone)','datetime-local',local.toISOString().slice(0,16)):id==='news'?select('wxSource','RSS source',Object.entries(newsSources),w.source)+'<label class="sd-check"><input type="checkbox" name="wxRights" '+(w.licensed?'checked':'')+'> I have permission to display these headlines.</label><small>Check the source’s commercial display rights first.</small>':input('wxUrl','HTTPS webpage','url',w.url,'maxlength="512"')+'<small>Only websites that allow embedding will appear. Preview is a placeholder.</small>')+'</div>';
   const toggle=details.querySelector('[data-enable-widget]'),controls=details.querySelector('[data-widget-controls]'),f=editor.elements;
   function read(){
    controls.hidden=!toggle.checked;
+   for(const control of controls.querySelectorAll('input,select'))control.disabled=!toggle.checked;
    if(!toggle.checked)delete widgets[id];
    else{
     const base={position:f.wxPosition.value,theme:f.wxTheme.value,size:f.wxSize.value};
     widgets[id]={...base,...(id==='clock'?{style:Number(f.wxStyle.value),timezone:f.wxZone.value,format:f.wxFormat.value}:id==='date'?{style:Number(f.wxStyle.value),timezone:f.wxZone.value}:id==='countdown'?{label:f.wxLabel.value,target:Number.isFinite(Date.parse(f.wxTarget.value))?new Date(f.wxTarget.value).toISOString():''}:id==='news'?{source:f.wxSource.value,licensed:f.wxRights.checked}:{url:f.wxUrl.value})};
    }
-   if(id==='clock'&&toggle.checked)f.clock.checked=false;
+   if(id==='clock')f.clock.checked=false;
    catalog();onChange();
   }
   details.oninput=()=>read();
   details.querySelector('[data-close-widget]').onclick=()=>{details.hidden=true;selected=null;catalog();};
-  controls.hidden=!toggle.checked;details.scrollIntoView({block:'nearest'});
+  controls.hidden=!toggle.checked;for(const control of controls.querySelectorAll('input,select'))control.disabled=!toggle.checked;details.scrollIntoView({block:'nearest'});
  }
  catalog();
  return {get:()=>structuredClone(widgets),refresh:catalog};
