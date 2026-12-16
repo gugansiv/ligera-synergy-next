@@ -13,6 +13,7 @@ import {
   playableFeed,
 } from './offline.js';
 import { layouts, zones, displayGrid, playerGeometry } from '../lib/presentation.js';
+import { cleanCalibration, calibratedDisplay, readCalibration, writeCalibration } from '../lib/display-calibration.js';
 import QRCode from 'qrcode';
 import { renderWeather } from './weather-widget.js';
 import './weather-widget.css';
@@ -83,16 +84,38 @@ function updateExtras(widgets,news){const key=JSON.stringify([widgets||{},news||
 setInterval(()=>extraTick?.(),1000);
 function updateWeather(config,result){weatherConfig=config||null;weatherResult=result||null;renderWeather(document.querySelector('#display-weather'),weatherConfig,weatherResult);}
 setInterval(()=>{if(weatherConfig)renderWeather(document.querySelector('#display-weather'),weatherConfig,weatherResult);},60000);
-let currentDisplay;
+let currentDisplay, calibrationId, localCalibration = {}, calibrationPanel;
+function screenCalibration() {
+  if (calibrationId !== pair?.id) {
+    calibrationId = pair?.id;
+    try { localCalibration = readCalibration(window.localStorage, calibrationId); }
+    catch { localCalibration = {}; }
+  }
+  return localCalibration;
+}
+function effectiveGeometry() {
+  return playerGeometry(calibratedDisplay(currentDisplay || {}, screenCalibration()), window.innerWidth, window.innerHeight);
+}
 function applyGeometry() {
   if (!currentDisplay) return;
   const stage = document.querySelector('#stage');
-  const geometry = playerGeometry(currentDisplay, window.innerWidth, window.innerHeight);
+  const effective = calibratedDisplay(currentDisplay, screenCalibration());
+  const geometry = playerGeometry(effective, window.innerWidth, window.innerHeight);
+  const transform = 'translate(-50%,-50%) rotate(' + geometry.rotation + 'deg)';
   stage.classList.toggle('sideways', geometry.sideways);
   stage.dataset.orientation = geometry.fillViewport ? 'auto' : geometry.orientation;
-  stage.style.transform = 'translate(-50%,-50%) rotate(' + geometry.rotation + 'deg)';
+  stage.style.transform = transform;
+  fit = effective.fit || 'cover';
+  stage.querySelectorAll('.zone img,.zone video').forEach(el => {el.style.objectFit = fit;});
+  // Broadcasts and calibration controls must use the same physical orientation.
+  const w = geometry.sideways ? window.innerHeight : window.innerWidth;
+  const h = geometry.sideways ? window.innerWidth : window.innerHeight;
+  Object.assign(alertPanel.style,{inset:'auto',top:'50%',left:'50%',width:w+'px',height:h+'px',transform});
+  if (calibrationPanel && !calibrationPanel.hidden)
+    Object.assign(calibrationPanel.style,{width:Math.max(1,Math.min(520,w-24))+'px',maxHeight:Math.max(1,h-24)+'px',transform});
 }
 window.addEventListener('resize', applyGeometry);
+window.addEventListener('orientationchange', applyGeometry);
 function configure(display = {}, regions = {}) {
   const stage = document.querySelector('#stage'),
     grid = document.querySelector('#zones'),
@@ -106,7 +129,6 @@ function configure(display = {}, regions = {}) {
   currentDisplay = display;
   applyGeometry();
   stage.style.backgroundColor=display.background||'';
-  fit = display.fit || 'cover';
   fading = !!display.fade;
   main.style.gridArea = 'main';
   grid.querySelectorAll('aside').forEach((el) => el.remove());
@@ -566,8 +588,12 @@ function resetPlayback() {
 }
 function revokePairing() {
   resetPlayback();
+  try { writeCalibration(window.localStorage,pair?.id,{}); } catch {}
   paused = '';
   pair = null;
+  calibrationId = undefined; localCalibration = {};
+  if (calibrationPanel) calibrationPanel.hidden = true;
+  applyGeometry();
   message('Pairing revoked. Getting a new code…');
   try {
     localStorage.removeItem('screenPair');
@@ -661,6 +687,59 @@ if (!bundledPlayer() && 'serviceWorker' in navigator)
 const offlineButton = document.querySelector('#offline');
 const feedback = document.querySelector('#feedback'),
   fullButton = document.querySelector('#full');
+// Accessible on-screen calibration survives reloads without altering the playlist.
+const calibrationButton = document.createElement('button');
+calibrationButton.type='button';
+calibrationButton.textContent='Display setup';
+fullButton.before(calibrationButton);
+calibrationPanel=document.createElement('section');
+calibrationPanel.hidden=true;
+calibrationPanel.setAttribute('role','dialog');
+calibrationPanel.setAttribute('aria-label','Physical display setup');
+Object.assign(calibrationPanel.style,{position:'fixed',top:'50%',left:'50%',zIndex:'10',padding:'20px',background:'#18221f',color:'#fff',border:'1px solid #697b72',borderRadius:'14px',overflow:'auto',font:'16px/1.4 system-ui',boxShadow:'0 8px 32px #0008'});
+calibrationPanel.innerHTML='<h2 style="margin:0 0 8px;font-size:24px">↑ Display setup</h2><p style="margin:0 0 12px">The arrow should point toward the top of your TV. Changes apply only to this paired screen.</p><form><label>Orientation<select name="orientation"><option value="">Follow Studio</option><option value="portrait">Portrait (vertical)</option><option value="landscape">Landscape (horizontal)</option><option value="auto">Match viewport</option></select></label><label>Mounting rotation<select name="rotation"><option value="">Follow Studio / automatic</option><option value="0">0° (no rotation)</option><option value="90">90° clockwise</option><option value="180">180°</option><option value="270">270° clockwise</option></select></label><label>Media fit<select name="fit"><option value="">Follow Studio</option><option value="cover">Fill screen (crop)</option><option value="contain">Fit entire video</option><option value="fill">Stretch</option></select></label><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px"><button type="submit">Apply & save</button><button type="button" data-reset>Use Studio defaults</button><button type="button" data-close>Close</button></div><p data-status role="status" style="margin:8px 0 0;font-size:14px"></p></form>';
+for(const label of calibrationPanel.querySelectorAll('label')) Object.assign(label.style,{display:'grid',gap:'4px',margin:'10px 0'});
+for(const select of calibrationPanel.querySelectorAll('select')) Object.assign(select.style,{width:'100%',font:'inherit',minHeight:'44px',background:'#fff',color:'#18221f',borderRadius:'6px'});
+document.body.append(calibrationPanel);
+const calibrationForm=calibrationPanel.querySelector('form');
+const calibrationStatus=calibrationPanel.querySelector('[data-status]');
+function showCalibration() {
+  if (!pair) {feedback.textContent='Pair this display before changing its calibration.'; revealTools(); return;}
+  const saved=screenCalibration();
+  calibrationForm.elements.orientation.value=saved.orientation||'';
+  calibrationForm.elements.rotation.value=Object.hasOwn(saved,'rotation')?String(saved.rotation):'';
+  calibrationForm.elements.fit.value=saved.fit||'';
+  calibrationStatus.textContent='';
+  calibrationPanel.hidden=false;
+  if(!currentDisplay)currentDisplay={};
+  applyGeometry();
+  calibrationForm.elements.orientation.focus();
+}
+function setCalibration(value) {
+  if(!pair)return;
+  calibrationId=pair.id;
+  localCalibration=cleanCalibration(value);
+  let persisted=false;
+  try {persisted=writeCalibration(window.localStorage,pair.id,localCalibration);} catch {}
+  applyGeometry();
+  calibrationStatus.textContent=persisted?'Saved on this display.':'Applied for this session; browser storage unavailable.';
+}
+calibrationButton.onclick=showCalibration;
+calibrationForm.onsubmit=e=>{
+  e.preventDefault();
+  const fields=new FormData(calibrationForm);
+  const angle=fields.get('rotation');
+  setCalibration({orientation:fields.get('orientation'),fit:fields.get('fit'),...(angle!==''?{rotation:Number(angle)}:{})});
+};
+calibrationPanel.querySelector('[data-reset]').onclick=()=>{
+  calibrationForm.reset();setCalibration({});
+};
+function closeCalibration(){calibrationPanel.hidden=true;revealTools();calibrationButton.focus();}
+calibrationPanel.querySelector('[data-close]').onclick=closeCalibration;
+document.addEventListener('keydown',e=>{
+  if(e.key==='F2'){e.preventDefault();if(calibrationPanel.hidden)showCalibration();else closeCalibration();}
+  if(e.key==='Escape'&&!calibrationPanel.hidden){e.preventDefault();closeCalibration();}
+});
 let toolsTimer;
 function revealTools() {
   document.body.classList.add('show-tools');
@@ -684,12 +763,14 @@ function syncFullscreen() {
   fullButton.hidden =
     fullscreenMode.matches && !document.fullscreenElement && !document.webkitFullscreenElement;
   fullButton.textContent = inFullscreen() ? 'Exit full screen' : 'Full screen';
+  applyGeometry();
 }
 async function enterFullscreen(explicit) {
   const request = root.requestFullscreen || root.webkitRequestFullscreen;
   try {
     if (!request) throw Error();
     await request.call(root);
+    applyGeometry();
   } catch {
     if (explicit)
       feedback.textContent =
@@ -712,7 +793,7 @@ function firstInteraction(event) {
   if (
     !firstGesture ||
     !event.isTrusted ||
-    event.target.closest?.('a,button,input') ||
+    event.target.closest?.('a,button,input,select,#tools,[role="dialog"]') ||
     inFullscreen()
   )
     return;
