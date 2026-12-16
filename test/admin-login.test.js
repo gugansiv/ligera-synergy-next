@@ -17,7 +17,8 @@ test('admin and business forms are separate and the short link resolves', () => 
   assert.doesNotMatch(business, /name="code"/);
   assert.doesNotMatch(platform, /name="username"|register-open/);
   assert.match(platform, /action="\/api\/admin-session"/);
-  assert.match(platform, /autocomplete="one-time-code"/);
+  assert.doesNotMatch(platform, /autocomplete="one-time-code"|name="code"|id="remember"/);
+  assert.match(platform, /autocomplete="current-password"/);
   assert.ok(
     JSON.parse(page('vercel.json')).rewrites.some(
       (r) => r.source === '/admin' && r.destination === '/admin.html'
@@ -47,7 +48,7 @@ test('wrong account types and methods are rejected before any password check', a
     if (route === 'session') assert.doesNotMatch(JSON.stringify(result ?? {}), /admin/i);
   }
 });
-test('password-only admin sign-in creates a protected cookie and respects configured MFA', async () => {
+test('password-only admin sign-in protects the cookie and ignores retired MFA settings', async () => {
   const password = randomBytes(24).toString('hex'),
     salt = randomBytes(16).toString('hex');
   process.env.SIGNAGE_SECRET = randomBytes(32).toString('hex');
@@ -71,5 +72,8 @@ test('password-only admin sign-in creates a protected cookie and respects config
   assert.match(cookie, /Secure; HttpOnly; SameSite=Strict/);
   await assert.rejects(login({ password: 'wrong' }, noOverride), { status: 401 });
   process.env.SIGNAGE_ADMIN_TOTP_KEY = randomBytes(20).toString('hex');
-  await assert.rejects(login({ password }, noOverride), { status: 401 });
+  const passwordOnly = await login({ password }, noOverride);
+  assert.equal(admin({ headers: { 'x-access-token': passwordOnly } }), 'admin');
+  await assert.rejects(login({ password: 'wrong', code: '123456' }, noOverride), { status: 401 });
+  delete process.env.SIGNAGE_ADMIN_TOTP_KEY;
 });
