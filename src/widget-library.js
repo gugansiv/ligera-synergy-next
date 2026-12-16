@@ -1,4 +1,16 @@
 import { widgetCatalog, weatherStyles, clockStyles,dateStyles,newsSources,positions } from '../lib/widgets.js';
+const paths={
+ weather:'M12 3v2 M4.9 5l1.4 1.4 M3 11h2 M19 5l-1.4 1.4 M21 11h-2 M8 12a4 4 0 0 1 8-1 M7 20a4 4 0 1 1 0-8h1a5 5 0 0 1 9 3 2.5 2.5 0 1 1 1 5z',
+ clock:'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M12 6v6l4 2',
+ date:'M4 5h16a1 1 0 0 1 1 1v14H3V6a1 1 0 0 1 1-1z M7 3v4 M17 3v4 M3 10h18 M7 14h1 M12 14h1 M17 14h1 M7 17h1 M12 17h1',
+ qr:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h3v3h-3z M21 14v3 M18 18v3 M14 21h1 M21 21h-1',
+ announcement:'M3 10h5l12-5v14l-12-5H3z M8 14l2 6h3l-2-5 M20 10l2-1 M20 14l2 1',
+ countdown:'M12 7a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15z M12 7V3 M9 3h6 M12 11v4l3 1 M18 7l2-2',
+ news:'M4 5a15 15 0 0 1 15 15 M4 11a9 9 0 0 1 9 9 M4 20h.01',
+ web:'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M2 12h20 M12 2c6 5 6 15 0 20 M12 2c-6 5-6 15 0 20',
+ logo:'M3 4h18v16H3z M3 17l6-6 4 4 3-3 5 5 M15 8h.01'
+};
+const glyph=id=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[id]+'"/></svg>';
 const positionNames=['Top left','Top right','Bottom left','Bottom right','Bottom banner'];
 const escape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const option=(items,current)=>items.map(([v,n])=>'<option value="'+escape(v)+'" '+(String(v)===String(current)?'selected':'')+'>'+escape(n)+'</option>').join('');
@@ -12,7 +24,7 @@ export function widgetLibrary(editor,display,onChange){
  let widgets=initial,selected=null;
  const enabled=id=>id==='clock'?!!widgets.clock||editor.elements.clock.checked:legacy[id]?!!(editor.elements[legacy[id]]?.type==='checkbox'?editor.elements[legacy[id]].checked:editor.elements[legacy[id]]?.value):!!widgets[id];
  function catalog(){
-  library.innerHTML=widgetCatalog.map(w=>'<button type="button" class="quiet widget-choice" data-widget="'+w.id+'" aria-pressed="'+(selected===w.id)+'"><span class="widget-symbol">'+w.icon+'</span><strong>'+w.name+'</strong><small>'+(w.styles>1?w.styles+' styles':w.id==='news'?'RSS':w.id==='web'?'URL':w.id==='announcement'?'Scrolling':'Custom')+'</small>'+(enabled(w.id)?'<span class="widget-added">Added</span>':'')+'</button>').join('');
+  library.innerHTML=widgetCatalog.map(w=>'<button type="button" class="quiet widget-choice" data-widget="'+w.id+'" aria-pressed="'+(selected===w.id)+'"><span class="widget-symbol">'+glyph(w.id)+'</span><strong>'+w.name+'</strong><small>'+(w.styles>1?w.styles+' styles':w.id==='news'?'RSS':w.id==='web'?'URL':w.id==='announcement'?'Scrolling':'Custom')+'</small>'+(enabled(w.id)?'<span class="widget-added">Added</span>':'')+'</button>').join('');
   for(const b of library.querySelectorAll('button'))b.onclick=()=>{selected=b.dataset.widget;catalog();open(selected);};
  }
  function open(id,focus=true){
