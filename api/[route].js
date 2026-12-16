@@ -37,6 +37,7 @@ import { admin, screenKey, device, sign } from '../lib/auth.js';
 import { empty, activePlaylist, fail, types } from '../lib/model.js';
 import { playlistActive } from '../lib/playlist-timing.js';
 import { getWeather, validWeather } from '../lib/weather.js';
+import { getNews } from '../lib/news.js';
 
 async function read(path) {
   const r = await get(path, { access: 'private', useCache: false });
@@ -399,7 +400,7 @@ export default async function handler(req, res) {
         .digest('base64url');
       // Refresh temporary media links before the minimum remaining delegation lifetime.
       const period = sources.some((a) => a.path && !a.url) ? Math.floor(Date.now() / 180000) : 0;
-      const version = revision + '.' + period + '.' + (broadcast?.id || '-') + (display.weather?'.w'+Math.floor(Date.now()/900000):'');
+      const version = revision + '.' + period + '.' + (broadcast?.id || '-') + ((display.weather||display.widgets?.news)?'.w'+Math.floor(Date.now()/900000):'');
       res.setHeader('X-Feed-Version', version);
       if (req.headers['x-feed-version'] === version) return res.status(204).end();
       const assets = new Map(await mapLimited([...ids], async (id) => [id, await describe(id)]));
@@ -413,6 +414,7 @@ export default async function handler(req, res) {
       return res.json({
         broadcast,
         ...(display.weather?{weather:await getWeather(display.weather.location).catch(()=>({status:'unavailable'}))}:{}),
+        ...(display.widgets?.news?.licensed?{news:await getNews(display.widgets.news.source).catch(()=>({status:'unavailable'}))}:{}),
         screen: sc.name,
         wifiKey: sign('wifi-link.' + studio),
         playlist: list?.name || null,
