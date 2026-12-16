@@ -13,6 +13,7 @@ import { requestJSON, latestRequest } from './network.js';
 import { hostingPage } from './hosting.js';
 import { infrastructurePage } from './infrastructure.js';
 import { showPlanner } from './planner.js';
+import './campaign-planner.css';
 import { attachCamera } from './pair-camera.js';
 import { studioOrigin } from './studio-origin.js';
 import { businessCRM } from './crm.js';
@@ -482,7 +483,14 @@ function draw(dashboard) {
     studio.hydrate(panel);
     studio.timeline();
   }
-  if (tab === 'Campaign planner') showPlanner({ panel, state, esc, btn });
+  if (tab === 'Campaign planner') {
+    const original=state;
+    showPlanner({panel,state,esc,btn,canPublish:may(state,'screens'),publish:async cmd=>{
+      await api('workspace',{...cmd,version:original.version});
+      await refresh();
+      notice('Campaign published.');
+    }});
+  }
   if (tab === 'Groups') {
     panel.innerHTML = heading('Screen groups', btn('group', 'Create group')) + ui.groups();
   }
