@@ -29,7 +29,7 @@ export function playlistEditor({old,assets,screens,form,save,api,esc,options}){
   let selected=items.length?0:-1, limit=12, stopGallery, stopSequence, previewId=0, timer, previewIndex=0, previewing=false;
   const note=t=>{feedback.textContent=t;};
   function clearStage(){
-    clearTimeout(timer);
+    clearTimeout(timer);timer=undefined;
     const display=q('[data-display]');
     for(const v of display.querySelectorAll('video')){v.pause();v.removeAttribute('src');v.load();}
     display.replaceChildren();
@@ -56,7 +56,7 @@ export function playlistEditor({old,assets,screens,form,save,api,esc,options}){
     const search=q('[data-search]').value.trim().toLowerCase();
     const matches=assets.filter(a=>[a.name,a.category,mediaKind(a.mime)].some(v=>String(v||'').toLowerCase().includes(search)));
     gallery.innerHTML=matches.slice(0,limit).map(a=>'<article class="pe-pick">'+thumbnailMarkup(a,esc)+'<strong>'+esc(a.name)+'</strong><small>'+esc(mediaKind(a.mime))+'</small><button type="button" data-add="'+esc(a.id)+'">+ Add</button></article>').join('')||'<p>No matching media.</p>';
-    for(const b of gallery.querySelectorAll('.library-thumbnail')){b.removeAttribute('data-action');b.onclick=()=>add(b.dataset.id);b.setAttribute('aria-label','Add '+(find(b.dataset.id)?.name||'media'));}
+    for(const b of gallery.querySelectorAll('.library-thumbnail')){b.removeAttribute('data-action');b.querySelector('.thumbnail-play')?.remove();b.onclick=()=>add(b.dataset.id);b.setAttribute('aria-label','Add '+(find(b.dataset.id)?.name||'media'));}
     for(const b of gallery.querySelectorAll('[data-add]'))b.onclick=()=>add(b.dataset.add);
     q('[data-more]').hidden=matches.length<=limit;
     stopGallery=hydrateThumbnails(gallery,resolve,current);
@@ -76,7 +76,7 @@ export function playlistEditor({old,assets,screens,form,save,api,esc,options}){
     rules.querySelector('[data-clear]').onclick=()=>{delete it.rule;renderSequence();};
   }
   function reorder(from,to){if(moveItem(items,from,to)){stopPreview();selected=to;renderSequence();}}
-  async function videoLength(it,button,input){
+  async function videoLength(it,button){
     const asset=find(it.asset);if(!asset||!asset.mime.startsWith('video/'))return;
     const before=it.seconds;button.disabled=true;button.textContent='Reading…';
     let video,timeout;
@@ -98,10 +98,10 @@ export function playlistEditor({old,assets,screens,form,save,api,esc,options}){
     }).join('')||'<div class="pe-empty">Your playlist is empty. Add media from the library to get started.</div>';
     [...seq.querySelectorAll('.pe-track')].forEach((row,i)=>{
       const it=items[i], input=row.querySelector('[data-seconds]');
-      const thumb=row.querySelector('.library-thumbnail');thumb.removeAttribute('data-action');thumb.onclick=()=>{selected=i;renderSequence();q('[data-rules-box]').open=true;};
+      const thumb=row.querySelector('.library-thumbnail');thumb.removeAttribute('data-action');thumb.onclick=()=>{stopPreview();showPreview(i);q('[data-stage]').scrollIntoView({block:'nearest'});};
       input.oninput=()=>{stopPreview();it.seconds=input.valueAsNumber;summary();};
       for(const b of row.querySelectorAll('[data-seconds-preset]'))b.onclick=()=>{stopPreview();it.seconds=Number(b.dataset.secondsPreset);input.value=it.seconds;summary();};
-      row.querySelector('[data-length]')?.addEventListener('click',e=>videoLength(it,e.currentTarget,input));
+      row.querySelector('[data-length]')?.addEventListener('click',e=>videoLength(it,e.currentTarget));
       row.querySelector('[data-up]').onclick=()=>reorder(i,i-1);
       row.querySelector('[data-down]').onclick=()=>reorder(i,i+1);
       row.querySelector('[data-remove]').onclick=()=>{stopPreview();items.splice(i,1);selected=items.length?Math.min(i,items.length-1):-1;renderSequence();};
@@ -114,7 +114,7 @@ export function playlistEditor({old,assets,screens,form,save,api,esc,options}){
   }
   async function showPreview(index){
     if(!items.length||items.some(i=>!validSeconds(i.seconds)))return;
-    clearStage();const version=++previewId;previewing=true;previewIndex=index;q('[data-stage]').hidden=false;
+    const version=++previewId;clearStage();previewing=true;previewIndex=index;q('[data-stage]').hidden=false;
     const it=items[index],a=find(it.asset),display=q('[data-display]'), status=q('[data-preview-status]');
     const valid=()=>current()&&previewing&&version===previewId;
     q('[data-now]').textContent=(index+1)+' / '+items.length+' · '+(a?.name||'Media');
@@ -129,7 +129,7 @@ export function playlistEditor({old,assets,screens,form,save,api,esc,options}){
       if(typeof url!=='string'||!/^https:\/\//i.test(url))throw Error();
       const video=a.mime.startsWith('video/'),node=document.createElement(video?'video':'img');
       node.onerror=()=>{if(valid()){clearTimeout(timer);status.textContent='Preview unavailable. Use Next to continue.';}};
-      if(video){node.muted=true;node.playsInline=true;node.controls=true;node.preload='metadata';node.onplaying=()=>{if(valid()&&!timer)advance();};node.onpause=()=>{if(valid()&&!node.ended){clearTimeout(timer);timer=undefined;}};node.onended=()=>{if(valid()&&index+1<items.length)showPreview(index+1);};}
+      if(video){node.muted=true;node.playsInline=true;node.controls=true;node.preload='metadata';node.onplaying=()=>{if(valid()&&!timer)advance();};node.onpause=()=>{if(valid()&&!node.ended){clearTimeout(timer);timer=undefined;}};node.onended=()=>{if(valid()&&!timer)advance();};}
       else{node.alt=a.name;node.onload=()=>{if(valid())advance();};}
       display.append(node);node.src=url;
       if(video){timer=undefined;node.play().catch(()=>{if(valid())status.textContent='Press play to start this video.';});}
