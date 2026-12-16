@@ -326,11 +326,11 @@ async function applySaved(record) {
 function applyFeed(feed, offline) {
   if (!offline) retireMedia();
   sourceFeed = feed;
-  updateWeather(feed.display?.weather,feed.weather);
   const changed = feed.revision !== revision || offlinePlaying !== offline;
   offlinePlaying = offline;
   const allowed = (item) => eligible(item, pair?.id);
   items = feed.items.filter(allowed);
+  updateWeather(items.length?feed.display?.weather:null,feed.weather);
   adverts = (feed.adverts || []).filter(allowed);
   if (!changed) return;
   adIndex = 0;
@@ -617,7 +617,7 @@ async function poll() {
         if (copy) releaseMedia = copy.release;
       }
     }
-    if(!localMode)updateWeather(feed.display?.weather,feed.weather);
+    if(!localMode)updateWeather(items.length?feed.display?.weather:null,feed.weather);
     feedVersion = response.headers.get('x-feed-version');
     onlineFeed = feed;
     offlineButton.hidden = localMode || !items.length;
