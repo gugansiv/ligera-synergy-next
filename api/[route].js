@@ -203,7 +203,7 @@ export default async function handler(req, res) {
       });
       return res.json(out);
     }
-    const ctx = ['feed', 'played'].includes(route) ? null : await authorize(req);
+    const ctx = ['feed', 'played'].includes(route) ? null : await authorize(req,false,route==='workspace'&&method==='GET');
     if (ctx?.platformOnly) {
       if (route === 'workspace' && method === 'GET')
         return res.json({ ...empty(), ...ctx, version: 'new' });
