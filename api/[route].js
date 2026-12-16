@@ -14,7 +14,7 @@ import { limitPublicRequest } from '../lib/rate-limit.js';
 import { arrangeAdverts, zones, defaultPlaybackDisplay } from '../lib/presentation.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { get, head, issueSignedToken, presignUrl } from '../lib/storage.js';
-import { handleUpload } from '@vercel/blob/client';
+import { handleUpload, generateClientTokenFromReadWriteToken } from '@vercel/blob/client';
 import { may, requiredAccess } from '../lib/access.js';
 import {
   requireAccess,
@@ -187,8 +187,25 @@ export default async function handler(req, res) {
     if (route === 'upload' && method === 'POST') {
       const ctx = await authorize(req);
       requireAccess(ctx, 'media');
+      const token = ctx.studio === home ? publicMediaToken() : process.env.BLOB_READ_WRITE_TOKEN?.trim();
+      if (!token) fail('Private media storage is not configured.', 503);
+      if (b.action === 'authorize') {
+        if (!validMedia(ctx.studio, b.pathname)) fail('Invalid media path.');
+        if (!Object.hasOwn(types, b.mime) || !b.pathname.endsWith('.' + types[b.mime])) fail('Unsupported file content type.', 415);
+        if (!Number.isSafeInteger(b.size) || b.size <= 0 || b.size > 250 * 1024 * 1024) fail('File exceeds the upload size limit.', 413);
+        try {
+          const clientToken = await generateClientTokenFromReadWriteToken({token, pathname:b.pathname, allowedContentTypes:[b.mime], maximumSizeInBytes:b.size, addRandomSuffix:false, allowOverwrite:false, validUntil:Date.now()+30*60*1000});
+          return res.json({clientToken});
+        } catch (error) {
+          const message = String(error?.message || '');
+          console.error('Media authorization failed', error?.name || 'Unknown error');
+          if (/quota|usage limit|rate limit|suspended|disabled/i.test(message)) fail('Storage quota or usage limit reached.', 429);
+          if (/token|credential|access denied/i.test(message)) fail('Media storage credentials are unavailable or invalid.', 503);
+          fail('Media storage authorization temporarily failed.', 502);
+        }
+      }
       const out = await handleUpload({
-        token: ctx.studio === home ? publicMediaToken() : process.env.BLOB_READ_WRITE_TOKEN,
+        token,
         request: req,
         body: b,
         onBeforeGenerateToken: async (pathname) => {
