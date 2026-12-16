@@ -1,0 +1,61 @@
+name: Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/android-apk.yml'
+      - 'signage-android/**'
+permissions:
+  contents: read
+jobs:
+  build-test-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install dependencies and run regression tests
+        run: npm ci && npm run check
+      - name: Test native Wi-Fi transfer
+        run: |
+          mkdir -p "$RUNNER_TEMP/signage-test"
+          javac -d "$RUNNER_TEMP/signage-test" signage-android/src/LocalTransfer.java signage-android/test/TransferTest.java
+          java -ea -cp "$RUNNER_TEMP/signage-test" uk.co.bonappetitcafe.signage.TransferTest
+      - name: Install Android SDK components
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Build isolated test APK
+        shell: bash
+        run: |
+          # A different application ID protects installed release app data.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("signage-android/AndroidManifest.xml")
+          s = p.read_text().replace('package="uk.co.bonappetitcafe.signage"', 'package="uk.co.bonappetitcafe.signage.test"').replace('android:name=".Player"', 'android:name="uk.co.bonappetitcafe.signage.Player"').replace('android:label="Signage"', 'android:label="Signage Test"')
+          p.write_text(s)
+          PY
+          export BT="$ANDROID_HOME/build-tools/35.0.0"
+          export ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
+          export SIGNAGE_KEY="$RUNNER_TEMP/test-signage.p12"
+          export SIGNAGE_KEY_PASS="$(openssl rand -hex 24)"
+          keytool -genkeypair -keystore "$SIGNAGE_KEY" -storetype PKCS12 -storepass:env SIGNAGE_KEY_PASS -keypass:env SIGNAGE_KEY_PASS -alias signage-test -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Ligera Signage Test"
+          mkdir -p signage-android/assets
+          bash signage-android/build.sh
+          "$BT/apksigner" verify --verbose --print-certs signage-android/Signage.apk
+          "$BT/aapt2" dump badging signage-android/Signage.apk | head -n 8
+          mkdir -p artifacts
+          cp signage-android/Signage.apk artifacts/Signage-v1.4-test.apk
+          (cd artifacts && sha256sum Signage-v1.4-test.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signage-android-v1.4-test
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14
