@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanCalibration, calibratedDisplay, readCalibration, writeCalibration } from '../lib/display-calibration.js';
-import { playerGeometry } from '../lib/presentation.js';
+import { playerGeometry, playerStageSize } from '../lib/presentation.js';
 function memoryStorage(){
   const data=new Map();
   return {getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
@@ -37,5 +37,22 @@ test('native portrait and rotated landscape viewport fill without a forced extra
   for(const [w,h,angle] of [[1920,1080,90],[3840,2160,90],[1080,1920,0],[2160,3840,0],[1820,1080,90]]){
     const geometry=playerGeometry(calibratedDisplay({},local),w,h);
     assert.equal(geometry.rotation,angle);assert.equal(geometry.fillViewport,true);
+  }
+});
+
+test('stage pixel dimensions preserve native and rotated portrait, landscape, and calibration overrides',()=>{
+  for(const [display,w,h,rotation,stageW,stageH] of [
+    [{orientation:'portrait'},1920,1080,90,1080,1920],
+    [{orientation:'portrait'},1080,1920,0,1080,1920],
+    [{orientation:'portrait',rotate:270},3840,2160,270,2160,3840],
+    [{orientation:'landscape'},1920,1080,0,1920,1080],
+    [{orientation:'landscape'},1280,720,0,1280,720],
+    [{orientation:'portrait',rotate:0,fixedRotation:true},1920,1080,0,607.5,1080],
+    [{orientation:'auto',rotate:90},1920,1080,90,1080,1920],
+    [{orientation:'landscape'},1080,1920,0,1080,607.5],
+  ]){
+    const geometry=playerGeometry(display,w,h);
+    assert.equal(geometry.rotation,rotation);
+    assert.deepEqual(playerStageSize(geometry,w,h),{width:stageW,height:stageH});
   }
 });
