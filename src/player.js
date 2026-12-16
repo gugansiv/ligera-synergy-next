@@ -21,6 +21,11 @@ import { mountWidgets } from './extra-widgets.js';
 import './widget-library.css';
 import { eligible } from '../lib/playback.js';
 import { playbackSeconds } from '../lib/playlist-timing.js';
+const vidaaTV = new URLSearchParams(location.search).get('platform') === 'vidaa';
+if (vidaaTV) document.body.classList.add('vidaa-tv');
+function profileDisplay(display = {}) {
+  return vidaaTV ? {...display, orientation:'portrait',fit:'cover'} : display;
+}
 let fit = 'cover',
   fading = false;
 let alertId, alertTimer, sourceFeed;
@@ -94,17 +99,21 @@ function screenCalibration() {
   return localCalibration;
 }
 function effectiveGeometry() {
-  return playerGeometry(calibratedDisplay(currentDisplay || {}, screenCalibration()), window.innerWidth, window.innerHeight);
+  return playerGeometry(calibratedDisplay(profileDisplay(currentDisplay || {}), screenCalibration()), window.innerWidth, window.innerHeight);
 }
 function applyGeometry() {
   if (!currentDisplay) return;
   const stage = document.querySelector('#stage');
-  const effective = calibratedDisplay(currentDisplay, screenCalibration());
+  const effective = calibratedDisplay(profileDisplay(currentDisplay), screenCalibration());
   const geometry = playerGeometry(effective, window.innerWidth, window.innerHeight);
   const transform = 'translate(-50%,-50%) rotate(' + geometry.rotation + 'deg)';
   stage.classList.toggle('sideways', geometry.sideways);
   stage.dataset.orientation = geometry.fillViewport ? 'auto' : geometry.orientation;
   stage.style.transform = transform;
+  if (vidaaTV) {
+    stage.style.setProperty('--tv-width', (geometry.sideways ? window.innerHeight : window.innerWidth)+'px');
+    stage.style.setProperty('--tv-height', (geometry.sideways ? window.innerWidth : window.innerHeight)+'px');
+  }
   fit = effective.fit || 'cover';
   stage.querySelectorAll('.zone img,.zone video').forEach(el => {el.style.objectFit = fit;});
   // Broadcasts and calibration controls must use the same physical orientation.
@@ -176,7 +185,7 @@ if (q.get('id') && q.get('key')) {
   try {
     localStorage.setItem('screenPair', JSON.stringify(pair));
   } catch {}
-  history.replaceState(null, '', location.pathname);
+  history.replaceState(null, '', location.pathname + location.search);
 }
 if (!pair?.id || !pair?.key) pair = null;
 let adverts = [],
@@ -412,7 +421,7 @@ setInterval(() => {
     play();
   }
 }, 1000);
-const android = bundledPlayer() || /Android/i.test(navigator.userAgent);
+const android = bundledPlayer() || /Android/i.test(navigator.userAgent) || vidaaTV;
 const wifiButton = document.querySelector('#wifi'),
   resumeButton = document.querySelector('#resume');
 let nextCheck = 0,
@@ -737,8 +746,8 @@ calibrationPanel.querySelector('[data-reset]').onclick=()=>{
 function closeCalibration(){calibrationPanel.hidden=true;revealTools();calibrationButton.focus();}
 calibrationPanel.querySelector('[data-close]').onclick=closeCalibration;
 document.addEventListener('keydown',e=>{
-  if(e.key==='F2'){e.preventDefault();if(calibrationPanel.hidden)showCalibration();else closeCalibration();}
-  if(e.key==='Escape'&&!calibrationPanel.hidden){e.preventDefault();closeCalibration();}
+  if(e.key==='F2'||(vidaaTV&&(e.key==='ColorF3Blue'||e.keyCode===406))){e.preventDefault();if(calibrationPanel.hidden)showCalibration();else closeCalibration();}
+  if((e.key==='Escape'||(vidaaTV&&(e.key==='Back'||e.keyCode===461)))&&!calibrationPanel.hidden){e.preventDefault();closeCalibration();}
 });
 let toolsTimer;
 function revealTools() {
@@ -748,6 +757,19 @@ function revealTools() {
 }
 for (const event of ['pointermove', 'pointerdown', 'keydown'])
   document.addEventListener(event, revealTools, { passive: true });
+if (vidaaTV) document.addEventListener('keydown',e=>{
+  if (!document.body.classList.contains('playing') || !calibrationPanel.hidden) return;
+  if (e.target.closest && e.target.closest('button,a,input,select')) return;
+  if (e.key==='Enter'||e.keyCode===13) {e.preventDefault(); revealTools(); calibrationButton.focus();}
+});
+if (vidaaTV) document.querySelector('#tools').addEventListener('keydown',e=>{
+  if (!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)) return;
+  const buttons=Array.from(document.querySelectorAll('#tools button')).filter(b=>!b.hidden&&!b.disabled);
+  const i=buttons.indexOf(document.activeElement);
+  if (i<0||!buttons.length) return;
+  e.preventDefault(); revealTools();
+  buttons[(i+(e.key==='ArrowLeft'||e.key==='ArrowUp'?-1:1)+buttons.length)%buttons.length].focus();
+});
 offlineButton.onclick = async () => {
   await syncLoop(true);
   revealTools();
