@@ -1,5 +1,6 @@
 import './studio-polish.css';
 import './evening-sunshine.css';
+import { avatarEditor, showAvatar } from './profile-avatar.js';
 import './media-library.css';
 import './playlist-editor.css';
 import { playlistTiming, playlistActive } from '../lib/playlist-timing.js';
@@ -71,6 +72,8 @@ function loggedOut() {
   modal.close();
   $('#studio').hidden = true;
   document.body.classList.remove('sunshine-business');
+  showAvatar($('#sunshine-topbar .sunshine-avatar'),null,'User');
+  $('#sunshine-account').textContent='';
   for(const key of Object.keys(sessionStorage))if(key.startsWith('ligera-layout-draft:'))sessionStorage.removeItem(key);
   if (returnToAdmin) location.replace('/admin');
   else $('#login').hidden = false;
@@ -118,7 +121,8 @@ async function refresh() {
   state = data;
   $('#studio').classList.toggle('platform', !!state.global);
   document.body.classList.toggle('sunshine-business',!state.global);
-  $('#sunshine-account').textContent=state.global?'':state.business;
+  $('#sunshine-account').textContent=state.global?'':state.ownProfile?.displayName||state.business;
+  showAvatar($('#sunshine-topbar .sunshine-avatar'),state.global?null:state.ownProfile?.avatar,state.global?'User':state.ownProfile?.displayName||state.business);
   $('#sunshine-role').textContent=state.global?'':state.role==='owner'?'Business owner':'Business team';
   $('#studio-name').hidden = !!state.global;
   $('#studio-name').textContent = state.global ? '' : state.business;
@@ -842,7 +846,9 @@ async function editProfile(id) {
   const self = !id;
   const user = self ? await api('profile') : accountList.users.find((u) => u.id === id);
   const version = self ? user.version : accountList.version;
+  let photoEditor=null;
   const fields =
+    (self?'<section class="profile-photo"><div class="profile-photo-preview" data-avatar-preview aria-label="Profile photo preview"></div><div class="profile-photo-controls"><strong>Profile photo</strong><label class="profile-photo-upload">Choose photo<input type="file" data-avatar-file accept="image/jpeg,image/png,image/webp"></label><button type="button" class="quiet" data-avatar-remove>Remove photo</button><small>JPG, PNG or WebP · up to 10 MB. Automatically cropped to a square.</small><p data-avatar-status role="status"></p></div></section>':'')+
     label(
       'Sign-in username',
       '<input name="username" minlength="3" maxlength="64" autocapitalize="none" value="' +
@@ -865,6 +871,8 @@ async function editProfile(id) {
   form(self ? 'My profile' : 'Edit account', fields, 'Save changes', async (fd) => {
     const data = Object.fromEntries(fd);
     if (self) {
+      if(photoEditor?.busy)throw Error('Please finish preparing your photo before saving.');
+      if(photoEditor?.changed)data.avatar=photoEditor.photo;
       const result = await api('profile', { ...data, version });
       token = result.token;
       sessionStorage.setItem('studioSession', token);
@@ -875,6 +883,7 @@ async function editProfile(id) {
   });
   if (self) {
     const editor = $('#editor');
+    photoEditor=avatarEditor(editor,user);
     editor.elements.username.oninput = () => {
       const unchanged = editor.elements.username.value.trim().toLowerCase() === user.username;
       $('#rename-check').hidden = unchanged;
@@ -884,9 +893,9 @@ async function editProfile(id) {
     $('#profile-password').onclick = () => {
       if (
         !working &&
-        (Array.from(editor.elements).every(
+        ((!photoEditor.changed&&!photoEditor.busy&&Array.from(editor.elements).every(
           (el) => el.tagName !== 'INPUT' || el.value === el.defaultValue
-        ) ||
+        )) ||
           confirm('Discard unsaved profile edits and change your password?'))
       )
         customerPassword(user);
