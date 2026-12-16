@@ -1,4 +1,5 @@
 import './studio-polish.css';
+import './evening-sunshine.css';
 import './media-library.css';
 import './playlist-editor.css';
 import { playlistTiming, playlistActive } from '../lib/playlist-timing.js';
@@ -69,6 +70,8 @@ function loggedOut() {
   sessionStorage.removeItem('studioSession');
   modal.close();
   $('#studio').hidden = true;
+  document.body.classList.remove('sunshine-business');
+  for(const key of Object.keys(sessionStorage))if(key.startsWith('ligera-layout-draft:'))sessionStorage.removeItem(key);
   if (returnToAdmin) location.replace('/admin');
   else $('#login').hidden = false;
 }
@@ -114,6 +117,9 @@ async function refresh() {
   const initial = !state;
   state = data;
   $('#studio').classList.toggle('platform', !!state.global);
+  document.body.classList.toggle('sunshine-business',!state.global);
+  $('#sunshine-account').textContent=state.global?'':state.business;
+  $('#sunshine-role').textContent=state.global?'':state.role==='owner'?'Business owner':'Business team';
   $('#studio-name').hidden = !!state.global;
   $('#studio-name').textContent = state.global ? '' : state.business;
   if (initial) {
@@ -338,6 +344,7 @@ function draw(dashboard) {
     Dashboard: 'CRM dashboard',
     Businesses: 'Businesses',
     Overview: 'Studio overview',
+    ...(!state.global?{'Campaign planner':'Campaigns',Accounts:'Users & access',Setup:'Settings'}:{}),
   };
   if (state.platformOnly && !platformTabs.includes(tab)) tab = 'Dashboard';
   const allowedTabs = state.platformOnly
@@ -348,6 +355,8 @@ function draw(dashboard) {
         ? [...sections, 'Accounts']
         : sections;
   const owner = state.global || state.role === 'owner';
+  const businessOrder=['Overview','Media','Playlists','Campaign planner','Screens','Layouts','Groups','Broadcast','Reports','Accounts','Setup'];
+  if(!state.global)allowedTabs.sort((a,b)=>businessOrder.indexOf(a)-businessOrder.indexOf(b));
   const navItems = allowedTabs.filter(
     (t) =>
       !(['Broadcast', 'Licences'].includes(t) && !owner) &&
@@ -362,7 +371,7 @@ function draw(dashboard) {
         Overview: 'Selected studio · ' + state.business,
         Reports: 'Administration',
       }
-    : { Overview: 'Workspace', Screens: 'Manage', Reports: 'System' };
+    : { Overview: 'Workspace', Reports: 'System' };
   const navButton = (x) =>
     '<button data-tab="' +
     x +
