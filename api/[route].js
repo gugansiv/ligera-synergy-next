@@ -116,6 +116,7 @@ export default async function handler(req, res) {
       return res.json(await heartbeat(req));
     }
     await prepareBrowserSession(req, res, {
+      issueSessionCookie: method === 'POST' && ['session', 'admin-session', 'register', 'profile'].includes(route),
       verify: ![
         'session',
         'admin-session',
