@@ -13,23 +13,23 @@ export function moveItem(items,from,to){
 }
 export function selectedMediaEntries(selection,assets,remaining=MAX_PLAYLIST_ITEMS){
   const allowed=new Set(assets.map(a=>a.id)),result=[];
-  for(const [id,count] of selection){
-    if(!allowed.has(id)||!Number.isInteger(count)||count<1||count>MAX_PLAYLIST_ITEMS)throw Error('Invalid media selection.');
-    if(result.length+count>remaining)throw Error('Playlist capacity exceeded. Reduce the selected quantities.');
-    for(let n=0;n<count;n++)result.push({asset:id,seconds:null});
+  for(const id of new Set(selection)){
+    if(!allowed.has(id))throw Error('Invalid media selection.');
+    if(result.length>=remaining)throw Error('Playlist capacity exceeded. Select fewer media.');
+    result.push({asset:id,seconds:null});
   }
   return result;
 }
 export function playlistEditor({old,assets,screens,form,save,api,esc,options}){
   if(!assets.length)throw Error('Upload media first.');
   const items=structuredClone(old?.items||[]);
-  const selection=new Map();
+  const selection=new Set();
   const find=id=>assets.find(a=>a.id===id);
   const v=old?.validity||{};
   const scheduleField=(key,label,type,value)=>'<label>'+label+'<input name="validity_'+key+'" type="'+type+'" value="'+esc(value||'')+'"></label>';
   const validityMarkup='<details class="pe-advanced pe-validity" '+(old?.validity?'open':'')+'><summary>3. Playlist schedule &amp; validity <span>Optional</span></summary><p>Leave dates blank for no expiry. All times are London time; equal start and end mean all day.</p><div class="pairs">'+scheduleField('from','Start date','date',v.from)+scheduleField('until','End date','date',v.until)+scheduleField('start','Daily start','time',v.start||'00:00')+scheduleField('end','Daily end','time',v.end||'00:00')+'</div><div class="week">'+['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((d,i)=>'<label><input type="checkbox" name="validity_day" value="'+((i+1)%7)+'" '+(v.days?.includes((i+1)%7)?'checked':'')+'>'+d+'</label>').join('')+'</div><small>No days selected means every day. An expired playlist falls back to an eligible default, if assigned.</small></details>';
   form(old?'Edit playlist':'Create playlist',
-    '<section class="pe"><label>Playlist name<input required maxlength="100" name="name" placeholder="e.g. Breakfast menu" value="'+esc(old?.name)+'"></label><div class="pe-summary"><div><small>Media items</small><strong data-count>0</strong></div><div><small>Total sequence time</small><strong data-total>0s</strong></div><button type="button" class="quiet" data-preview>Preview sequence</button></div><div class="pe-columns"><section class="pe-library"><h3>1. Choose media</h3><p>Choose only the media you want. Set each quantity, then add your selection.</p><input type="search" data-search placeholder="Search media…" aria-label="Search media"><div class="pe-bulk"><span data-matches></span><button type="button" class="quiet" data-clear-selection disabled>Clear selection</button></div><div class="pe-gallery" data-gallery></div><button type="button" class="quiet" data-more hidden>Show more</button><div class="pe-selection-footer"><span data-selection-count aria-live="polite">No media selected</span><button type="button" data-add-selected disabled>Add selected media</button></div></section><section class="pe-order"><h3>2. Arrange playback</h3><p>Use automatic duration or adjust the slider. Repeat media and reorder freely.</p><div id="sequence" data-sequence></div><label class="pe-loop"><input type="checkbox" name="loop" '+(old?.loop===false?'':'checked')+'> Repeat playlist continuously</label></section></div>'+validityMarkup+'<details class="pe-advanced" data-rules-box hidden><summary>Individual media scheduling <span data-rule-name></span></summary><div id="rules"></div></details><section class="pe-preview" data-stage hidden><div class="pe-preview-head"><strong data-now>Sequence preview</strong><span data-preview-time></span></div><div class="pe-stage" data-display></div><p data-preview-status role="status"></p><div class="pe-preview-tools"><button type="button" class="quiet" data-prev>Previous</button><button type="button" class="quiet" data-next>Next</button><button type="button" class="quiet" data-stop>Close preview</button></div><small>Sequence preview ignores playlist and individual media schedules. Video playback is muted.</small></section><p class="pe-feedback" data-feedback aria-live="polite"></p></section>',
+    '<section class="pe"><label>Playlist name<input required maxlength="100" name="name" placeholder="e.g. Breakfast menu" value="'+esc(old?.name)+'"></label><div class="pe-summary"><div><small>Media items</small><strong data-count>0</strong></div><div><small>Total sequence time</small><strong data-total>0s</strong></div><button type="button" class="quiet" data-preview>Preview sequence</button></div><div class="pe-columns"><section class="pe-library"><h3>1. Choose media</h3><p>Tick the media you want, then select Add to playlist.</p><input type="search" data-search placeholder="Search media…" aria-label="Search media"><div class="pe-bulk"><span data-matches></span><button type="button" class="quiet" data-clear-selection disabled>Clear selection</button></div><div class="pe-gallery" data-gallery></div><button type="button" class="quiet" data-more hidden>Show more</button><div class="pe-selection-footer"><span data-selection-count aria-live="polite">No media selected</span><button type="button" data-add-selected disabled>Add to playlist</button></div></section><section class="pe-order"><h3>2. Current playlist</h3><p>Reorder or remove media here. Adjust playback duration only if needed.</p><div id="sequence" data-sequence></div><label class="pe-loop"><input type="checkbox" name="loop" '+(old?.loop===false?'':'checked')+'> Repeat playlist continuously</label></section></div>'+validityMarkup+'<details class="pe-advanced" data-rules-box hidden><summary>Individual media scheduling <span data-rule-name></span></summary><div id="rules"></div></details><section class="pe-preview" data-stage hidden><div class="pe-preview-head"><strong data-now>Sequence preview</strong><span data-preview-time></span></div><div class="pe-stage" data-display></div><p data-preview-status role="status"></p><div class="pe-preview-tools"><button type="button" class="quiet" data-prev>Previous</button><button type="button" class="quiet" data-next>Next</button><button type="button" class="quiet" data-stop>Close preview</button></div><small>Sequence preview ignores playlist and individual media schedules. Video playback is muted.</small></section><p class="pe-feedback" data-feedback aria-live="polite"></p></section>',
     'Save playlist',
     fd=>{
       if(selection.size)throw Error('Add or clear your selected media before saving.');
@@ -64,28 +64,29 @@ export function playlistEditor({old,assets,screens,form,save,api,esc,options}){
     q('[data-total]').textContent=items.every(i=>validDuration(i.seconds))?durationLabel(timing.seconds)+(timing.fullVideos?' + '+timing.fullVideos+' full video'+(timing.fullVideos===1?'':'s'):''):'Check durations';
     q('[data-preview]').disabled=!items.length||items.some(i=>!validDuration(i.seconds));
   }
-  function selectedCount(){return [...selection.values()].reduce((n,count)=>n+count,0);}
+  function selectedCount(){return selection.size;}
   function updateSelection(){
     const count=selectedCount(),remaining=MAX_PLAYLIST_ITEMS-items.length;
-    q('[data-selection-count]').textContent=count?selection.size+' media selected · '+count+' entries to add':'No media selected';
-    q('[data-add-selected]').textContent=count?'Add '+count+' selected '+(count===1?'item':'items'):'Add selected media';
+    q('[data-selection-count]').textContent=count?count+' '+(count===1?'item':'items')+' selected':'No media selected';
+    q('[data-add-selected]').textContent=count?'Add '+count+' to playlist':'Add to playlist';
     q('[data-add-selected]').disabled=!count||count>remaining;
     q('[data-clear-selection]').disabled=!count;
     for(const row of gallery.querySelectorAll('[data-pick]')){
-      const id=row.dataset.pick,n=selection.get(id)||0;
-      row.dataset.selected=String(n>0);
-      row.querySelector('[data-qty]').textContent=n;
-      row.querySelector('[data-minus]').disabled=n===0;
-      row.querySelector('[data-plus]').disabled=count>=remaining;
-      row.querySelector('[data-select]').checked=n>0;
-      row.querySelector('[data-select]').disabled=n===0&&count>=remaining;
-      row.querySelector('.library-thumbnail').setAttribute('aria-pressed',String(n>0));
+      const id=row.dataset.pick,checked=selection.has(id);
+      row.dataset.selected=String(checked);
+      row.querySelector('[data-select]').checked=checked;
+      row.querySelector('[data-select]').disabled=!checked&&count>=remaining;
+      const thumb=row.querySelector('.library-thumbnail');
+      thumb.disabled=!checked&&count>=remaining;
+      thumb.setAttribute('aria-pressed',String(checked));
     }
   }
-  function setQuantity(id,count){
-    if(!find(id)||!Number.isInteger(count)||count<0)return;
-    if(selectedCount()-(selection.get(id)||0)+count>MAX_PLAYLIST_ITEMS-items.length){note('Playlist capacity reached. Remove an entry or reduce a quantity.');return;}
-    if(count)selection.set(id,count);else selection.delete(id);
+  function selectMedia(id,checked){
+    if(!find(id))return;
+    if(checked&&!selection.has(id)&&selection.size>=MAX_PLAYLIST_ITEMS-items.length){
+      note('Playlist capacity reached. Remove an item or select fewer media.');updateSelection();return;
+    }
+    if(checked)selection.add(id);else selection.delete(id);
     updateSelection();
   }
   function matchingAssets(){const search=q('[data-search]').value.trim().toLowerCase();return assets.filter(a=>[a.name,a.category,mediaKind(a.mime)].some(v=>String(v||'').toLowerCase().includes(search)));}
@@ -93,16 +94,14 @@ export function playlistEditor({old,assets,screens,form,save,api,esc,options}){
     stopGallery?.();
     const matches=matchingAssets();
     q('[data-matches]').textContent=matches.length+' available';
-    gallery.innerHTML=matches.slice(0,limit).map(a=>'<article class="pe-pick" data-pick="'+esc(a.id)+'">'+thumbnailMarkup(a,esc)+'<strong title="'+esc(a.name)+'">'+esc(a.name)+'</strong><small>'+esc(mediaKind(a.mime))+'</small><label class="pe-select-label"><input type="checkbox" data-select> Select</label><div class="pe-quantity"><button type="button" class="quiet" data-minus aria-label="Decrease quantity of '+esc(a.name)+'">−</button><output data-qty aria-label="Selected quantity">0</output><button type="button" class="quiet" data-plus aria-label="Increase quantity of '+esc(a.name)+'">+</button></div></article>').join('')||'<p>No matching media.</p>';
+    gallery.innerHTML=matches.slice(0,limit).map(a=>'<article class="pe-pick" data-pick="'+esc(a.id)+'">'+thumbnailMarkup(a,esc)+'<div class="pe-pick-info"><strong title="'+esc(a.name)+'">'+esc(a.name)+'</strong><small>'+esc(mediaKind(a.mime))+'</small></div><label class="pe-select-label"><input type="checkbox" data-select aria-label="Select '+esc(a.name)+'"></label></article>').join('')||'<p>No matching media.</p>';
     for(const row of gallery.querySelectorAll('[data-pick]')){
       const id=row.dataset.pick;
       const thumb=row.querySelector('.library-thumbnail');
       thumb.removeAttribute('data-action');thumb.querySelector('.thumbnail-play')?.remove();
-      thumb.onclick=()=>setQuantity(id,selection.has(id)?0:1);
+      thumb.onclick=()=>selectMedia(id,!selection.has(id));
       thumb.setAttribute('aria-label','Select '+(find(id)?.name||'media'));
-      row.querySelector('[data-select]').onchange=e=>setQuantity(id,e.target.checked?1:0);
-      row.querySelector('[data-minus]').onclick=()=>setQuantity(id,Math.max(0,(selection.get(id)||0)-1));
-      row.querySelector('[data-plus]').onclick=()=>setQuantity(id,(selection.get(id)||0)+1);
+      row.querySelector('[data-select]').onchange=e=>selectMedia(id,e.target.checked);
     }
     q('[data-more]').hidden=matches.length<=limit;
     updateSelection();
@@ -127,7 +126,7 @@ export function playlistEditor({old,assets,screens,form,save,api,esc,options}){
     stopSequence?.();
     seq.innerHTML=items.map((it,i)=>{
       const a=find(it.asset)||{id:it.asset,name:'Missing media',mime:''};
-      return '<article class="pe-track '+(i===selected?'selected':'')+'"><div class="pe-track-top"><button type="button" class="quiet pe-handle" draggable="true" data-drag aria-label="Drag item '+(i+1)+'">⋮⋮</button><span class="pe-index">'+(i+1)+'</span><div class="pe-mini">'+thumbnailMarkup(a,esc)+'</div><div class="pe-track-name"><strong>'+esc(a.name)+'</strong><small data-rule-status>'+(it.rule?'Scheduled':'All day')+'</small></div><button type="button" class="quiet" data-up aria-label="Move item '+(i+1)+' earlier" '+(!i?'disabled':'')+'>↑</button><button type="button" class="quiet" data-down aria-label="Move item '+(i+1)+' later" '+(i===items.length-1?'disabled':'')+'>↓</button><button type="button" class="quiet" data-remove aria-label="Remove item '+(i+1)+'">×</button></div><div class="pe-track-tools"><label class="pe-duration-mode">Playback duration<select data-mode aria-label="Playback duration for '+esc(a.name)+'"><option value="auto" '+(it.seconds===null?'selected':'')+'>'+ (a.mime.startsWith('video/')?'Play full video':'Automatic (10 seconds)')+'</option><option value="custom" '+(it.seconds!==null?'selected':'')+'>Custom duration</option></select></label><div class="pe-duration-custom" '+(it.seconds===null?'hidden':'')+'><label>Slide to adjust<input type="range" data-range min="1" max="'+Math.max(120,validSeconds(it.seconds)?it.seconds:10)+'" step="1" value="'+(validSeconds(it.seconds)?it.seconds:10)+'" aria-label="Duration slider for '+esc(a.name)+'"></label><label>Seconds<input type="number" data-seconds min="1" max="3600" step="1" '+(it.seconds===null?'disabled':'required')+' value="'+(it.seconds===null?10:esc(it.seconds))+'" aria-label="Duration in seconds for '+esc(a.name)+'"></label><div class="pe-presets">'+[5,10,15,30,60].map(n=>'<button type="button" class="quiet" data-seconds-preset="'+n+'">'+n+'s</button>').join('')+'</div></div><button type="button" class="quiet" data-duplicate>Duplicate</button><button type="button" class="quiet" data-schedule>Schedule</button></div></article>';
+      return '<article class="pe-track '+(i===selected?'selected':'')+'"><div class="pe-track-top"><button type="button" class="quiet pe-handle" draggable="true" data-drag aria-label="Drag item '+(i+1)+'">⋮⋮</button><span class="pe-index">'+(i+1)+'</span><div class="pe-mini">'+thumbnailMarkup(a,esc)+'</div><div class="pe-track-name"><strong>'+esc(a.name)+'</strong><small data-rule-status>'+(it.rule?'Scheduled':'All day')+'</small></div><button type="button" class="quiet" data-up aria-label="Move item '+(i+1)+' earlier" '+(!i?'disabled':'')+'>↑</button><button type="button" class="quiet" data-down aria-label="Move item '+(i+1)+' later" '+(i===items.length-1?'disabled':'')+'>↓</button><button type="button" class="quiet" data-remove aria-label="Remove '+esc(a.name)+' from playlist">Remove</button></div><div class="pe-track-tools"><label class="pe-duration-mode">Playback duration<select data-mode aria-label="Playback duration for '+esc(a.name)+'"><option value="auto" '+(it.seconds===null?'selected':'')+'>'+ (a.mime.startsWith('video/')?'Play full video':'Automatic (10 seconds)')+'</option><option value="custom" '+(it.seconds!==null?'selected':'')+'>Custom duration</option></select></label><div class="pe-duration-custom" '+(it.seconds===null?'hidden':'')+'><label>Slide to adjust<input type="range" data-range min="1" max="'+Math.max(120,validSeconds(it.seconds)?it.seconds:10)+'" step="1" value="'+(validSeconds(it.seconds)?it.seconds:10)+'" aria-label="Duration slider for '+esc(a.name)+'"></label><label>Seconds<input type="number" data-seconds min="1" max="3600" step="1" '+(it.seconds===null?'disabled':'required')+' value="'+(it.seconds===null?10:esc(it.seconds))+'" aria-label="Duration in seconds for '+esc(a.name)+'"></label><div class="pe-presets">'+[5,10,15,30,60].map(n=>'<button type="button" class="quiet" data-seconds-preset="'+n+'">'+n+'s</button>').join('')+'</div></div><button type="button" class="quiet" data-duplicate>Duplicate</button><button type="button" class="quiet" data-schedule>Schedule</button></div></article>';
     }).join('')||'<div class="pe-empty">Your playlist is empty. Add media from the library to get started.</div>';
     [...seq.querySelectorAll('.pe-track')].forEach((row,i)=>{
       const it=items[i], input=row.querySelector('[data-seconds]');
@@ -141,7 +140,7 @@ export function playlistEditor({old,assets,screens,form,save,api,esc,options}){
       row.querySelector('[data-duplicate]').onclick=()=>{if(items.length>=MAX_PLAYLIST_ITEMS){note('Playlist limit reached.');return;}stopPreview();items.splice(i+1,0,structuredClone(it));selected=i+1;renderSequence();note('Media duplicated with its timing and rules.');};
       row.querySelector('[data-up]').onclick=()=>reorder(i,i-1);
       row.querySelector('[data-down]').onclick=()=>reorder(i,i+1);
-      row.querySelector('[data-remove]').onclick=()=>{stopPreview();items.splice(i,1);selected=items.length?Math.min(i,items.length-1):-1;renderSequence();};
+      row.querySelector('[data-remove]').onclick=()=>{stopPreview();const removed=items.splice(i,1)[0];selected=items.length?Math.min(i,items.length-1):-1;renderSequence();note((find(removed.asset)?.name||'Media')+' removed from playlist. The original file remains in the library.');};
       row.querySelector('[data-schedule]').onclick=()=>{selected=i;renderSequence();q('[data-rules-box]').open=true;q('[data-rules-box]').scrollIntoView({block:'nearest'});};
       row.querySelector('[data-drag]').ondragstart=e=>{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('application/x-ligera-index',String(i));};
       row.ondragover=e=>{if(e.dataTransfer.types.includes('application/x-ligera-index'))e.preventDefault();};
