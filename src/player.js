@@ -12,7 +12,8 @@ import {
   canPlay,
   playableFeed,
 } from './offline.js';
-import { layouts, zones } from '../lib/presentation.js';
+import { layouts, zones, displayGrid } from '../lib/presentation.js';
+import QRCode from 'qrcode';
 import { eligible } from '../lib/playback.js';
 import { playbackSeconds } from '../lib/playlist-timing.js';
 let fit = 'cover',
@@ -73,11 +74,12 @@ function mediaNode(asset) {
   }
   return el;
 }
+let qrGeneration=0;
 function configure(display = {}, regions = {}) {
   const stage = document.querySelector('#stage'),
     grid = document.querySelector('#zones'),
     layout = display.layout || '1';
-  const [cols, rows, areas] = layouts[layout] || layouts['1'];
+  const [cols, rows, areas] = displayGrid(display);
   Object.assign(grid.style, {
     gridTemplateColumns: cols,
     gridTemplateRows: rows,
@@ -86,6 +88,7 @@ function configure(display = {}, regions = {}) {
   const rotation = display.rotate || 0,
     sideways = rotation % 180 !== 0;
   stage.classList.toggle('sideways', sideways);
+  stage.dataset.orientation=display.orientation||'auto';
   stage.style.transform = 'translate(-50%,-50%) rotate(' + rotation + 'deg)';
   fit = display.fit || 'cover';
   fading = !!display.fade;
@@ -109,6 +112,9 @@ function configure(display = {}, regions = {}) {
   ticker.hidden = !display.ticker;
   ticker.firstElementChild.textContent = display.ticker || '';
   document.querySelector('#clock').hidden = !display.clock;
+  const qr=document.querySelector('#display-qr'),generation=++qrGeneration;
+  qr.hidden=true;qr.removeAttribute('src');
+  if(display.qr)QRCode.toDataURL(display.qr,{width:256,margin:2,errorCorrectionLevel:'M'}).then(url=>{if(generation===qrGeneration){qr.src=url;qr.hidden=false;}}).catch(()=>{});
 }
 const clock = new Intl.DateTimeFormat('en-GB', {
   hour: '2-digit',
