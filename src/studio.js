@@ -1,5 +1,6 @@
 import './studio-polish.css';
 import './media-library.css';
+import './playlist-editor.css';
 import { mediaUpload } from './media-upload.js';
 import { hydrateThumbnails, mediaKind } from './media-library.js';
 import { publishSchedule } from './publish-schedule.js';
@@ -556,7 +557,7 @@ function draw(dashboard) {
             ' items · ' +
             p.items.reduce((s, i) => s + i.seconds, 0) +
             ' seconds</p>' +
-            btn('playlist', 'Edit sequence', p.id) +
+            btn('playlist', 'Edit playlist', p.id) +
             ' ' +
             btn('display', 'Display settings', p.id) +
             ' ' +
