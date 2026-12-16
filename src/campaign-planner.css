@@ -1,0 +1,39 @@
+.campaign-page{display:grid;gap:16px;min-width:0}
+.campaign-title,.campaign-create-head,.campaign-controls,.campaign-nav,.campaign-form-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.campaign-title h1{margin:0;font-size:clamp(1.4rem,3vw,2rem)}.campaign-title p{margin:5px 0;color:var(--muted)}
+.campaign-controls{padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.campaign-view{display:flex;gap:4px}.campaign-view button[aria-pressed=true]{background:var(--mint,#5bd5a0);color:#10251c}
+.campaign-nav strong{font-size:13px}.campaign-nav button{min-width:32px;padding:8px}
+.campaign-controls label{min-width:140px;display:grid;gap:4px;font-size:12px}
+.campaign-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.campaign-stats>div{padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);display:grid;gap:5px}
+.campaign-stats small{color:var(--muted);font-size:12px}.campaign-stats strong{font-size:24px}
+.campaign-calendar{border:1px solid var(--line);border-radius:12px;padding:12px;overflow:auto;background:var(--panel)}
+.campaign-timeline{min-width:720px;display:grid;gap:10px}
+.campaign-ruler,.campaign-row{display:grid;grid-template-columns:140px minmax(0,1fr);gap:12px;align-items:center}
+.campaign-ruler>div{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+.campaign-row>div:first-child{display:grid;gap:4px;overflow-wrap:anywhere}.campaign-row small{font-size:11px;color:var(--muted)}
+.campaign-track{height:62px;position:relative;border:1px solid var(--line);border-radius:8px;background:repeating-linear-gradient(to right,transparent 0,transparent calc(16.666% - 1px),var(--line) calc(16.666% - 1px),var(--line) 16.666%);overflow:hidden}
+.campaign-track .campaign-block{position:absolute;top:3px;bottom:3px;min-width:0;margin:0;padding:4px 5px;overflow:hidden;border-radius:5px;display:grid;align-content:center;text-align:left;color:white;box-shadow:inset 0 0 0 1px #ffffff25}
+.campaign-block span,.campaign-block small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.campaign-track .campaign-block small{color:#fff;font-size:10px}.campaign-block.overlap{outline:2px dashed #ffca70;outline-offset:-3px}
+.campaign-month{display:grid;grid-template-columns:repeat(7,minmax(86px,1fr));gap:6px;min-width:650px}
+.campaign-month>small{text-align:center;color:var(--muted)}
+.campaign-month>button{min-height:104px;display:grid;align-content:start;text-align:left;gap:5px;padding:9px;margin:0;overflow:hidden}.campaign-month>button span{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#356b58;color:white;padding:3px 5px;border-radius:4px}.campaign-month>button small{font-size:10px}
+.campaign-month>button.selected{border-color:var(--mint,#5bd5a0)}.campaign-month>button.outside{opacity:.55}
+.campaign-warning{color:#ffca70}.campaign-note{font-size:12px;color:var(--muted);margin:0}
+.campaign-create,.campaign-inspect{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--panel)}
+.campaign-create[hidden],.campaign-pair[hidden]{display:none}
+.campaign-create h2,.campaign-inspect h2{font-size:18px;margin:0 0 10px}
+.campaign-create form,.campaign-create fieldset{display:grid;gap:12px;min-width:0}
+.campaign-create fieldset{border:1px solid var(--line);border-radius:9px;padding:12px}
+.campaign-create legend{font-weight:600;padding:0 6px}
+.campaign-create label,.campaign-inspect label{display:grid;gap:6px;font-size:13px}
+.campaign-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.campaign-targets{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
+.campaign-create .campaign-targets label,.campaign-create .campaign-check,.campaign-create .campaign-days label{display:flex;align-items:center;gap:8px;min-height:36px}
+.campaign-create input[type=checkbox]{width:17px;height:17px;accent-color:var(--mint,#5bd5a0)}
+.campaign-targets label,.campaign-days label{border:1px solid var(--line);border-radius:7px;padding:7px}
+.campaign-targets label small{display:block;color:var(--muted)}
+.campaign-days{display:flex;flex-wrap:wrap;gap:6px}.campaign-form-actions{justify-content:flex-end}
+.campaign-inspect>label{max-width:220px;margin-bottom:12px}
+@media(max-width:600px){.campaign-title{align-items:flex-start}.campaign-stats>div{padding:9px}.campaign-stats strong{font-size:20px}.campaign-pair{grid-template-columns:1fr}.campaign-form-actions button{flex:1}.campaign-nav{flex-wrap:nowrap}.campaign-nav strong{font-size:11px}}
