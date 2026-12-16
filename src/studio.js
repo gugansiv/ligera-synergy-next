@@ -1,5 +1,6 @@
 import './studio-polish.css';
 import { mediaUpload } from './media-upload.js';
+import { hydrateThumbnails, mediaKind } from './media-library.js';
 import { publishSchedule } from './publish-schedule.js';
 import { customer } from './customer.js';
 import { localDate } from '../lib/playback.js';
@@ -43,6 +44,8 @@ function notice(t) {
 const beginRefresh = latestRequest();
 let sessionGeneration = 0;
 function loggedOut() {
+  stopThumbnails?.();
+  stopThumbnails = null;
   const returnToAdmin = state?.global ?? sessionStorage.getItem('studioAdminEntry') === '1';
   sessionStorage.removeItem('studioAdminEntry');
   closeLink();
@@ -314,13 +317,16 @@ function screenCard(sc, studio) {
     '</div></article>'
   );
 }
-const views = { screens: 'Table', media: 'Table' };
+const views = { screens: 'Table', media: 'Grid' };
+let stopThumbnails;
 let assetQuery = '';
 const crm = businessCRM({ api, esc, btn, label, form, dialog, modal, notice });
 function customerTools() {
   return customer({ state, api, esc, options, save, form, dialog, seen, btn, panel, notice });
 }
 function draw(dashboard) {
+  stopThumbnails?.();
+  stopThumbnails = null;
   const ui = workspaceViews({ state, esc, btn, more, seen, listName, currentList });
   const platformTabs = ['Dashboard', 'Businesses', 'Contacts', 'Activity', 'Hosting & usage', 'Infrastructure'];
   const sectionNames = {
@@ -520,9 +526,19 @@ function draw(dashboard) {
       '<div id="asset-results">' +
       library.results +
       '</div>';
+    const generation=sessionGeneration, studioId=state.studio;
+    const loadThumbs=()=>{
+      stopThumbnails?.();
+      const root=$('#asset-results');
+      if(!root)return;
+      stopThumbnails=hydrateThumbnails(root,id=>api('preview?id='+encodeURIComponent(id)),()=>generation===sessionGeneration&&state?.studio===studioId&&tab==='Media');
+    };
+    loadThumbs();
     $('#asset-search').oninput = (e) => {
       assetQuery = e.target.value;
+      stopThumbnails?.();
       $('#asset-results').innerHTML = ui.media(views.media, assetQuery).results;
+      loadThumbs();
     };
   }
   if (tab === 'Playlists')
@@ -1272,35 +1288,36 @@ async function act(action, id, kind) {
     };
   }
   if (action === 'preview') {
-    const a = state.assets.find((x) => x.id === id),
-      d = await api('preview?id=' + encodeURIComponent(id));
-    dialog(a.name, '');
-    if (a.mime === 'text/html') {
-      const frame = document.createElement('iframe');
-      frame.setAttribute('sandbox', 'allow-scripts');
-      frame.referrerPolicy = 'no-referrer';
-      frame.title = a.name;
-      frame.src = d.url;
-      body.append(frame);
-      return;
-    }
-    if (a.mime === 'text/plain') {
-      const text = document.createElement('p');
-      text.textContent = d.text;
-      body.append(text);
-      return;
-    }
-    const media = document.createElement(a.mime.startsWith('video') ? 'video' : 'img');
-    media.src = d.url;
-    media.controls = true;
-    media.style.width = '100%';
-    body.append(media);
+    const a = state.assets.find(x=>x.id===id);
+    if (!a) throw Error('Media not found.');
+    const generation=sessionGeneration, studioId=state.studio;
+    dialog(a.name, '<section class="library-preview"><p>'+esc(mediaKind(a.mime))+'</p><p data-preview-status role="status" aria-live="polite">Loading preview…</p></section>');
+    const root=body.querySelector('.library-preview'), status=root.querySelector('[data-preview-status]');
+    const current=()=>modal.open&&root.isConnected&&generation===sessionGeneration&&state?.studio===studioId;
+    try {
+      const d=await api('preview?id='+encodeURIComponent(id));
+      if(!current())return;
+      if(a.mime==='text/plain'){
+        const text=document.createElement('p');text.textContent=d.text||'';root.append(text);status.textContent='Notice preview';return;
+      }
+      if(typeof d.url!=='string'||!/^https?:\/\//i.test(d.url))throw Error('Preview link unavailable.');
+      if(a.mime==='text/html'){
+        const frame=document.createElement('iframe');frame.setAttribute('sandbox','allow-scripts');frame.referrerPolicy='no-referrer';frame.title=a.name;frame.src=d.url;root.append(frame);status.textContent='Web page preview · Some sites prevent embedding.';return;
+      }
+      if(!/^https:\/\//i.test(d.url))throw Error('Secure media link required.');
+      const video=a.mime.startsWith('video/'), media=document.createElement(video?'video':'img');
+      media.onerror=()=>{if(current())status.textContent='Unable to preview this file. Check storage or browser format support.';};
+      if(video){media.controls=true;media.playsInline=true;media.preload='metadata';media.setAttribute('aria-label',a.name);media.onloadedmetadata=()=>{if(current())status.textContent='Ready to play · Use the playback controls.';};}
+      else{media.alt=a.name;media.onload=()=>{if(current())status.textContent='Image preview';};}
+      root.append(media);media.src=d.url;
+    }catch(e){if(current())status.textContent=e.message||'Preview unavailable. Try again.';}
   }
 }
 modal.addEventListener('close', () => {
   if (!modal.open) {
     releaseCamera?.();
     releaseCamera = null;
+    for (const video of body.querySelectorAll('video')) {video.pause();video.removeAttribute('src');video.load();}
     body.replaceChildren();
   }
 });
