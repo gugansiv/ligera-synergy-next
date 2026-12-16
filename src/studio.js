@@ -1,6 +1,8 @@
 import './studio-polish.css';
 import './media-library.css';
 import './playlist-editor.css';
+import { playlistTiming, playlistActive } from '../lib/playlist-timing.js';
+import { durationLabel } from './playlist-editor.js';
 import { mediaUpload } from './media-upload.js';
 import { hydrateThumbnails, mediaKind } from './media-library.js';
 import { publishSchedule } from './publish-schedule.js';
@@ -555,8 +557,8 @@ function draw(dashboard) {
             '</h3><p>' +
             p.items.length +
             ' items · ' +
-            p.items.reduce((s, i) => s + i.seconds, 0) +
-            ' seconds</p>' +
+            (()=>{const t=playlistTiming(p.items,state.assets);return durationLabel(t.seconds)+(t.fullVideos?' + '+t.fullVideos+' full video'+(t.fullVideos===1?'':'s'):'');})() +
+            '</p><p>' + (p.validity ? (playlistActive(p)?'Within schedule':'Outside schedule')+' · '+esc(p.validity.from||'No start date')+' to '+esc(p.validity.until||'No expiry') : 'Always eligible') + '</p>' +
             btn('playlist', 'Edit playlist', p.id) +
             ' ' +
             btn('display', 'Display settings', p.id) +
@@ -1081,6 +1083,7 @@ async function act(action, id, kind) {
           items: p.items,
           display: p.display,
           loop: p.loop,
+          validity: p.validity || null,
         })
     );
   }
