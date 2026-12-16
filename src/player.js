@@ -14,6 +14,7 @@ import {
 } from './offline.js';
 import { layouts, zones } from '../lib/presentation.js';
 import { eligible } from '../lib/playback.js';
+import { playbackSeconds } from '../lib/playlist-timing.js';
 let fit = 'cover',
   fading = false;
 let alertId, alertTimer, sourceFeed;
@@ -212,6 +213,7 @@ function play() {
   const item = slot.advert && adverts.length ? adverts[adIndex++ % adverts.length] : slot;
   const el = mediaNode(item),
     video = el.tagName === 'VIDEO';
+  const seconds = playbackSeconds(item);
   let visible = false,
     lastTime = -1;
   current = el;
@@ -266,7 +268,7 @@ function play() {
       else node.remove();
     }
     if (!alertId && el.tagName !== 'IFRAME') record(item);
-    watch(video ? 20000 : item.seconds * 1000);
+    watch(video ? 20000 : seconds * 1000);
   }
   el.style.opacity = '0';
   el.onerror = () => {
@@ -278,7 +280,7 @@ function play() {
     el.ontimeupdate = () => {
       if (current !== el || !visible || el.currentTime === lastTime) return;
       lastTime = el.currentTime;
-      if (lastTime >= item.seconds) advance();
+      if (seconds !== null && lastTime >= seconds) advance();
       else watch(20000);
     };
   } else if (el.tagName !== 'P') el.onload = reveal;
@@ -339,7 +341,7 @@ setInterval(() => {
   const feed = sourceFeed;
   if (
     ![...feed.items, ...(feed.adverts || []), ...Object.values(feed.regions || {})].some(
-      (i) => i.rule || i.until || i.from
+      (i) => i.rule || i.until || i.from || i.playlistRules?.length
     )
   )
     return;
