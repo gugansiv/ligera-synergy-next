@@ -18,12 +18,21 @@ test('moving playlist items preserves duration, asset and scheduling rules',()=>
   assert.deepEqual(list,[b,a]);
 });
 
-test('only deliberately selected media are added, in selection order and requested quantities',()=>{
+test('checkbox selection adds only selected assets once per batch in selection order',()=>{
   const assets=[{id:'a'},{id:'b'},{id:'c'}];
-  assert.deepEqual(selectedMediaEntries(new Map([['c',2],['a',3]]),assets),[
-    {asset:'c',seconds:null},{asset:'c',seconds:null},{asset:'a',seconds:null},{asset:'a',seconds:null},{asset:'a',seconds:null}
+  assert.deepEqual(selectedMediaEntries(new Set(['c','a']),assets),[
+    {asset:'c',seconds:null},{asset:'a',seconds:null}
   ]);
-  assert.deepEqual(selectedMediaEntries(new Map(),assets),[]);
-  assert.throws(()=>selectedMediaEntries(new Map([['b',3]]),assets,2),/capacity/);
-  for(const selection of [new Map([['missing',1]]),new Map([['a',0]]),new Map([['a',1.5]])])assert.throws(()=>selectedMediaEntries(selection,assets),/Invalid/);
+  assert.deepEqual(selectedMediaEntries(['c','c','a'],assets),[
+    {asset:'c',seconds:null},{asset:'a',seconds:null}
+  ]);
+  assert.deepEqual(selectedMediaEntries(new Set(),assets),[]);
+  assert.throws(()=>selectedMediaEntries(new Set(['a','b']),assets,1),/capacity/);
+  assert.throws(()=>selectedMediaEntries(new Set(['missing']),assets),/Invalid/);
+});
+test('a user can select the same asset again in a later add action',()=>{
+  const assets=[{id:'a'}], selection=new Set(['a']);
+  assert.deepEqual([...selectedMediaEntries(selection,assets),...selectedMediaEntries(selection,assets)],[
+    {asset:'a',seconds:null},{asset:'a',seconds:null}
+  ]);
 });
