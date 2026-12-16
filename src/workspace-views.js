@@ -1,3 +1,4 @@
+import { mediaKind, thumbnailMarkup } from './media-library.js';
 export function workspaceViews({ state, esc, btn, more, seen, listName, currentList }) {
   const screens = state.screens;
   const online = (items) => items.filter((s) => seen(s) === 'Online').length;
@@ -185,37 +186,20 @@ export function workspaceViews({ state, esc, btn, more, seen, listName, currentL
           .includes(query.trim().toLowerCase())
       )
     );
-    const rows = matches.map((a) => [
-      esc(a.name),
-      esc(a.mime),
-      esc(a.category || 'Uncategorised'),
-      btn('assetDetails', 'Edit details', a.id) +
-        ' ' +
-        btn('preview', 'Preview', a.id) +
-        more('asset', a.id),
+    const actions = a => '<div class="media-actions">'+btn('preview', a.mime?.startsWith('video/')?'Play':'View',a.id)+' '+btn('assetDetails','Edit',a.id)+more('asset',a.id)+'</div>';
+    const rows = matches.map(a=>[
+      '<div class="media-table-thumb">'+thumbnailMarkup(a,esc)+'</div>',
+      '<span class="media-table-name">'+esc(a.name)+'</span>',
+      esc(mediaKind(a.mime)),
+      esc(a.category||'Uncategorised'),
+      actions(a)
     ]);
     const empty = state.assets.length
       ? 'No matching media. Try a different name, type or category.'
       : 'Upload an image or video to start your library.';
-    const results =
-      view === 'Table' || !rows.length
-        ? table(['Asset', 'Type', 'Category', 'Actions'], rows, empty)
-        : '<div class="asset-grid">' +
-          rows
-            .map(
-              ([name, type, category, actions]) =>
-                '<article><span class="tag">' +
-                type +
-                '</span><h3>' +
-                name +
-                '</h3><p>' +
-                category +
-                '</p>' +
-                actions +
-                '</article>'
-            )
-            .join('') +
-          '</div>';
+    const results = view === 'Table' || !rows.length
+      ? table(['Preview','Asset','Type','Category','Actions'],rows,empty)
+      : '<div class="media-grid">'+matches.map(a=>'<article class="media-card">'+thumbnailMarkup(a,esc)+'<h3>'+esc(a.name)+'</h3><p>'+esc(mediaKind(a.mime))+' · '+esc(a.category||'Uncategorised')+'</p>'+actions(a)+'</article>').join('')+'</div>';
     return {
       toolbar:
         '<div class="library-tools">' +
