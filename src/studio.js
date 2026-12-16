@@ -1,4 +1,5 @@
 import './studio-polish.css';
+import './media-library.css';
 import { mediaUpload } from './media-upload.js';
 import { hydrateThumbnails, mediaKind } from './media-library.js';
 import { publishSchedule } from './publish-schedule.js';
