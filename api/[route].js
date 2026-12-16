@@ -11,7 +11,7 @@ import {
   clearBrowserCookie,
 } from '../lib/browser-session.js';
 import { limitPublicRequest } from '../lib/rate-limit.js';
-import { arrangeAdverts, zones } from '../lib/presentation.js';
+import { arrangeAdverts, zones, defaultPlaybackDisplay } from '../lib/presentation.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { get, head, issueSignedToken, presignUrl } from '../lib/storage.js';
 import { handleUpload } from '@vercel/blob/client';
@@ -355,7 +355,7 @@ export default async function handler(req, res) {
           .map((a) => a.id)
       );
       const display = {
-        ...(list?.display || { layout: '1', fit: 'cover', rotate: 0 }),
+        ...defaultPlaybackDisplay(list?.display, studio === home),
         ...(list?.loop === false ? { loop: false } : {}),
       };
       const ad = data.playlists.find((p) => p.id === display.ad && playlistActive(p,now));
