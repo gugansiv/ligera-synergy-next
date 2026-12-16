@@ -225,9 +225,8 @@ export function customer({
     let generation=0,previewTick=null;
     const previewTimer=setInterval(()=>{if(!root.isConnected){clearInterval(previewTimer);return;}previewTick?.();},1000);
     function draftKey(){return 'ligera-layout-draft:'+encodeURIComponent(sessionStorage.getItem('selectedStudio')||state.business||'workspace')+':'+pick.value;}
-    let activeLoad=0;
     function load(draft=null){
-      const p=list(pick.value),d=draft||p.display||{},hasDisplay=!!(draft||p.display),loadId=++activeLoad;
+      const p=list(pick.value),d=draft||p.display||{},hasDisplay=!!(draft||p.display);
       const setup=editor.querySelector('[data-setup]'),right=editor.querySelector('[data-right]');
       const restore=editor.querySelector('[data-restore-draft]');
       try{restore.hidden=!sessionStorage.getItem(draftKey());}catch{restore.hidden=true;}
@@ -239,7 +238,7 @@ export function customer({
       const markup='<section class="sd-section"><h2>Layout size</h2><div class="sd-orientation" role="group" aria-label="Display orientation">'+[['portrait','Portrait · 9:16'],['landscape','Landscape · 16:9'],['auto','Match display']].map(([v,n])=>'<button type="button" class="quiet" data-orientation="'+v+'">'+n+'</button>').join('')+'</div>'+select('resolution','Preview resolution',[{id:'1080',name:'Full HD'},{id:'2160',name:'4K UHD'}],d.resolution||'1080')+'<small>Resolution is a preview label. The player uses the connected display’s available pixels.</small></section><details class="sd-section"><summary>Layout templates</summary><div class="sd-templates"></div><div data-sizes></div></details><details class="sd-section"><summary>Content zones</summary><p>Main zone plays the selected playlist.</p>'+['side','bottom'].map(z=>select(z,labels[z],assets,d[z],true)).join('')+select('fit','Media fit',[{id:'contain',name:'Fit · show entire media'},{id:'cover',name:'Fill · crop edges'},{id:'fill',name:'Stretch'}],d.fit||'contain')+select('fade','Transition',[{id:'off',name:'Cut'},{id:'on',name:'Fade'}],d.fade?'on':'off')+'<label class="sd-check"><input type="checkbox" name="sound" '+(d.sound?'checked':'')+'> Main video sound</label></details><section class="sd-section sd-widget-panel"><div class="sd-widget-head"><h2>Widget library</h2><small>9 categories · 28 options</small></div><p>Choose a widget to add to your layout.</p><div data-widget-library class="widget-library"></div><div data-widget-settings class="widget-settings" hidden></div></section><details class="sd-section"><summary>Branding and extras</summary>'+select('logo','Corner logo',assets.filter(a=>a.mime.startsWith('image/')),d.logo,true)+input('ticker','Scrolling message','text',d.ticker,'maxlength="300"')+input('qr','QR code link (optional)','url',d.qr,'maxlength="512"')+'<label class="sd-check"><input type="checkbox" name="clock" '+(d.clock?'checked':'')+'> Show London clock</label></details><details class="sd-section" '+(d.weather?'open':'')+'><summary>Weather settings · 12 styles</summary><label class="sd-check"><input type="checkbox" name="weatherEnabled" '+(d.weather?'checked':'')+'> Show live weather on screen</label><div class="sd-weather-fields" data-weather-fields hidden>'+input('weatherLocation','City or postcode','text',d.weather?.location||'London, UK','maxlength="100"')+select('weatherUnits','Temperature',[{id:'c',name:'Celsius (°C)'},{id:'f',name:'Fahrenheit (°F)'}],d.weather?.units||'c')+select('weatherMode','Weather display',[{id:'current',name:'Current conditions'},{id:'forecast',name:'Current weather + 3-day forecast'}],d.weather?.mode||'current')+select('weatherStyle','Widget style',weatherStyles.map((name,i)=>({id:String(i+1),name})),String(d.weather?.style||1))+select('weatherPosition','Position',[{id:'top-left',name:'Top left'},{id:'top-right',name:'Top right'},{id:'bottom-left',name:'Bottom left'},{id:'bottom-right',name:'Bottom right'},{id:'banner',name:'Bottom banner'},{id:'top-banner',name:'Top banner'}],d.weather?.position||'bottom-left')+'<button type="button" class="quiet" data-weather-preview>Get live preview</button><small data-weather-status aria-live="polite">Weather updates approximately every 15 minutes. Choose a position that does not cover another widget, logo or QR code.</small></div></details>';
       const temp=document.createElement('div');temp.innerHTML=markup;
       setup.replaceChildren(...Array.from(temp.children).slice(0,3));right.replaceChildren(...Array.from(temp.children));
-      const background=document.createElement('label');background.innerHTML='Background colour<input type="color" name="background" value="'+esc(d.background||'#101615')+'">';setup.prepend(background);
+      const background=document.createElement('label');background.innerHTML='Background colour<input type="color" name="background" value="'+esc(d.background||'#101615')+'">';
       setup.append(background);
       const affected=screens.filter(sc=>sc.playlist===p.id||sc.schedule?.playlist===p.id||sc.rules?.some(r=>r.playlist===p.id));
       const fields=editor.elements;
@@ -282,6 +281,7 @@ export function customer({
         const data=settings(),portrait=format()==='portrait',[cols,rows,areas]=displayGrid(data),parts=zones(layout),token=++generation;
         canvas.dataset.format=portrait?'portrait':'landscape';
         canvas.style.backgroundColor=data.background;
+        canvas.style.setProperty('--layout-background',data.background);
         renderLayers(data);
         root.querySelector('[data-resolution]').textContent=(portrait?'9:16':'16:9')+' · '+(data.resolution==='2160'?(portrait?'2160 × 3840':'3840 × 2160'):(portrait?'1080 × 1920':'1920 × 1080'));
         root.querySelector('#targets').textContent='Preview is muted. Publishing updates this playlist on: '+(affected.length?affected.map(sc=>sc.name).join(', '):'No assigned screens.');
@@ -295,7 +295,7 @@ export function customer({
         if(data.qr){try{const u=new URL(data.qr);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password&&data.qr.length<=512)QRCode.toDataURL(data.qr,{width:256,margin:2,errorCorrectionLevel:'M'}).then(url=>{if(token!==generation||!canvas.isConnected)return;const el=canvas.querySelector('.sd-qr');if(el){el.src=url;el.hidden=false;}}).catch(()=>{});}catch{}}
       }
       for(const b of editor.querySelectorAll('[data-orientation]'))b.onclick=()=>{orientation=b.dataset.orientation;if(orientation==='portrait'&&!portraitLayouts.includes(layout)){layout='p-full';weights=layoutWeights(layout);}if(orientation==='landscape'&&portraitLayouts.includes(layout)){layout='1';weights=null;}templates();sizes();preview();};
-      editor.oninput=e=>{if(!e.target.matches('[data-weight]')&&!e.target.closest('[data-widget-settings]')){library.refresh();preview();}};
+      editor.oninput=e=>{if(e.target===pick)return;if(!e.target.matches('[data-weight]')&&!e.target.closest('[data-widget-settings]')){library.refresh();preview();}};
       editor.querySelector('[data-weather-preview]').onclick=async()=>{
         const location=fields.weatherLocation.value.trim(),status=editor.querySelector('[data-weather-status]'),request=++weatherRequest;
         if(location.length<2){status.textContent='Enter a city or postcode.';return;}
@@ -307,14 +307,14 @@ export function customer({
       editor.onsubmit=async e=>{
         e.preventDefault();const button=root.querySelector('[type=submit]');button.disabled=true;
         const key=draftKey();
-        try{await save({action:'playlist',id:p.id,name:p.name,items:p.items,display:settings()});try{sessionStorage.removeItem(key);}catch{}}
+        try{await save({action:'playlist',id:p.id,name:p.name,items:p.items,display:settings()});try{sessionStorage.removeItem(key);const current=panel.querySelector('[data-restore-draft]');if(current&&panel.querySelector('#design-list')?.value===p.id)current.hidden=true;}catch{}}
         catch(err){notice(err.message);}finally{button.disabled=false;}
       };
       editor.querySelector('[data-add-widget]').onclick=()=>{right.querySelector('[data-widget-library]').scrollIntoView({block:'nearest'});right.querySelector('[data-widget-library] button')?.focus({preventScroll:true});};
       root.querySelector('[data-save-draft]').onclick=()=>{try{sessionStorage.setItem(draftKey(),JSON.stringify(settings()));restore.hidden=false;notice('Draft saved in this browser tab. It has not been published.');}catch{notice('Unable to save draft in this browser.');}};
       restore.onclick=()=>{try{const saved=JSON.parse(sessionStorage.getItem(draftKey())||'null');if(saved&&confirm('Restore this saved draft? Current unsaved edits will be replaced.'))load(saved);}catch{notice('This draft could not be restored.');}};
       templates();sizes();preview();
-      if(d.weather){library.open('weather');}
+      if(d.weather){library.open('weather',false);}
     }
     pick.onchange=()=>load();load();
   }
