@@ -1,5 +1,5 @@
 import { eligible } from '../lib/playback.js';
-import { currentList } from '../lib/model.js';
+import { activePlaylist } from '../lib/model.js';
 
 export function showPlanner({ panel, state, esc, btn }) {
   const local = new Date();
@@ -35,7 +35,7 @@ export function showPlanner({ panel, state, esc, btn }) {
     results.innerHTML =
       screens
         .map((s) => {
-          const playlist = playlists.get(currentList(s, when));
+          const playlist = activePlaylist(s,state.playlists,when);
           return (
             '<article><div><h3>' +
             esc(s.name) +
