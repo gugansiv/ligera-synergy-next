@@ -16,6 +16,8 @@ import { layouts, zones, displayGrid } from '../lib/presentation.js';
 import QRCode from 'qrcode';
 import { renderWeather } from './weather-widget.js';
 import './weather-widget.css';
+import { mountWidgets } from './extra-widgets.js';
+import './widget-library.css';
 import { eligible } from '../lib/playback.js';
 import { playbackSeconds } from '../lib/playlist-timing.js';
 let fit = 'cover',
@@ -76,7 +78,9 @@ function mediaNode(asset) {
   }
   return el;
 }
-let qrGeneration=0,weatherConfig=null,weatherResult=null;
+let qrGeneration=0,weatherConfig=null,weatherResult=null,extraTick=null,extraKey='';
+function updateExtras(widgets,news){const key=JSON.stringify([widgets||{},news||null]);if(key===extraKey)return;extraKey=key;extraTick=mountWidgets(document.querySelector('#display-widgets'),widgets||{},news||null);}
+setInterval(()=>extraTick?.(),1000);
 function updateWeather(config,result){weatherConfig=config||null;weatherResult=result||null;renderWeather(document.querySelector('#display-weather'),weatherConfig,weatherResult);}
 setInterval(()=>{if(weatherConfig)renderWeather(document.querySelector('#display-weather'),weatherConfig,weatherResult);},60000);
 function configure(display = {}, regions = {}) {
@@ -331,6 +335,7 @@ function applyFeed(feed, offline) {
   const allowed = (item) => eligible(item, pair?.id);
   items = feed.items.filter(allowed);
   updateWeather(items.length?feed.display?.weather:null,feed.weather);
+  updateExtras(items.length?feed.display?.widgets:null,feed.news);
   adverts = (feed.adverts || []).filter(allowed);
   if (!changed) return;
   adIndex = 0;
@@ -370,6 +375,7 @@ setInterval(() => {
     main.replaceChildren();
     configure(feed.display, Object.fromEntries(regions));
     updateWeather(next.length?feed.display?.weather:null,next.length?feed.weather:null);
+    updateExtras(next.length?feed.display?.widgets:null,feed.news);
     items = next;
     adverts = nextAds;
     index = adIndex = 0;
@@ -530,6 +536,7 @@ function resetPlayback() {
   cancelSave();
   sourceFeed = null;
   updateWeather(null,null);
+  updateExtras(null,null);
   displayAlert(null);
   retireMedia();
   closeLink();
@@ -617,7 +624,7 @@ async function poll() {
         if (copy) releaseMedia = copy.release;
       }
     }
-    if(!localMode)updateWeather(items.length?feed.display?.weather:null,feed.weather);
+    if(!localMode){updateWeather(items.length?feed.display?.weather:null,feed.weather);updateExtras(items.length?feed.display?.widgets:null,feed.news);}
     feedVersion = response.headers.get('x-feed-version');
     onlineFeed = feed;
     offlineButton.hidden = localMode || !items.length;
