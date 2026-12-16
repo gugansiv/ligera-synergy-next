@@ -11,6 +11,10 @@ Accounts, support, licences, device status and playlist schedules use PostgreSQL
 
 Hosting & usage displays rolling estimates for instrumented server operations with warnings at 70% and 90%. BLOB_SIMPLE_LIMIT and BLOB_ADVANCED_LIMIT default to 10000 and 2000. Direct client traffic and other projects are excluded. Confirm totals in the provider dashboard. Before any migration verify account recovery, licence enforcement, revocation, emergency broadcasts and actual media delivery in an isolated preview.
 
+## Production addresses
+
+The designated default login address is https://signage.bonappetitcafe.co.uk/ (administrator: /admin; display: /tv). The Next deployment remains separately accessible at https://ligera-synergy-next.vercel.app/ until a deliberate domain and data migration is completed. Web API calls, pairing links and sessions use the current origin so separate deployments stay isolated. Do not reassign the live café domain without verifying existing accounts, media, playlists and device credentials.
+
 ## Studio guide
 
 Publish a menu, promotion or announcement to one screen or a group of displays. Schedule changes in London time, check which playlist is due to play and see when each screen last connected.
