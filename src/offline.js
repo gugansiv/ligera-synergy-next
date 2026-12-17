@@ -184,3 +184,21 @@ export async function materialize(record) {
     throw error;
   }
 }
+
+// Use the cloud snapshot for schedule/widget metadata and the same-revision
+// cached snapshot for media. Never substitute a Wi-Fi or partial web playlist.
+export async function cachedCloudFeed(feed, screen) {
+  const saved = loadOffline(screen);
+  if (!feed || saved?.source !== 'cloud' || saved.feed.revision !== feed.revision ||
+      mediaList(feed).some((item) => item.mime === 'text/html') ||
+      !(await canPlay(saved))) return null;
+  const copy = await materialize(saved);
+  if (loadOffline(screen)?.cacheName !== saved.cacheName) {
+    copy.release();
+    return null;
+  }
+  return {
+    feed: {...feed, items: copy.feed.items, adverts: copy.feed.adverts, regions: copy.feed.regions},
+    release: copy.release,
+  };
+}

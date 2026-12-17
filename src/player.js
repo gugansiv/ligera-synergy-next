@@ -4,6 +4,7 @@ import {
   bundledPlayer,
   storageReady,
   materialize,
+  cachedCloudFeed,
   mediaList,
   clearOffline,
   loadOffline,
@@ -427,7 +428,6 @@ setInterval(() => {
     play();
   }
 }, 1000);
-const android = bundledPlayer() || /Android/i.test(navigator.userAgent);
 const wifiButton = document.querySelector('#wifi'),
   resumeButton = document.querySelector('#resume');
 let nextCheck = 0,
@@ -521,7 +521,7 @@ async function syncLoop(manual = false) {
     localMode ||
     saving ||
     !onlineFeed ||
-    (!manual && (!android || Date.now() < retryAt))
+    (!manual && Date.now() < retryAt)
   )
     return;
   const feed = onlineFeed,
@@ -543,12 +543,28 @@ async function syncLoop(manual = false) {
       return;
     }
     const saved = loadOffline(screen);
-    if (manual || saved?.feed.revision !== feed.revision || !(await canPlay(saved))) {
+    if (saved?.source !== 'cloud' || saved?.feed.revision !== feed.revision || !(await canPlay(saved))) {
       if (pair?.id !== screen || localMode || onlineFeed?.revision !== feed.revision) return;
       feedback.textContent = 'Saving to this device…';
       await saveOffline(feed, screen);
     }
     if (pair?.id !== screen || localMode || onlineFeed?.revision !== feed.revision) return;
+    // Switch a running looping playlist to local media as soon as the cache
+    // is complete; a 204 feed response otherwise never activates the cache.
+    if (!paused && !offlinePlaying && !releaseMedia && feed.display?.loop !== false &&
+        onlineFeed === feed) {
+      const request = playbackGeneration;
+      const copy = await cachedCloudFeed(feed, screen).catch(() => null);
+      if (copy) {
+        if (request !== playbackGeneration || pair?.id !== screen || paused ||
+            localMode || offlinePlaying || onlineFeed !== feed || releaseMedia) copy.release();
+        else {
+          revision = undefined;
+          applyFeed(copy.feed, false);
+          releaseMedia = copy.release;
+        }
+      }
+    }
     checkedRevision = feed.revision;
     nextCheck = Date.now() + 300000;
     feedback.textContent = 'Saved on this device. Web pages require internet.';
@@ -617,7 +633,8 @@ function revokePairing() {
 }
 
 let pollFailures = 0,
-  pollTimer;
+  pollTimer,
+  unchangedChecks = 0;
 window.addEventListener('online', () => {
   if (pollTimer && !stopped) {
     clearTimeout(pollTimer);
@@ -645,12 +662,15 @@ async function poll() {
     if (!pair) return;
     if (response.status === 204 && onlineFeed && (!offlinePlaying || localMode)) {
       pollFailures = 0;
+      unchangedChecks = Math.min(3, unchangedChecks + 1);
+      delay = unchangedChecks >= 3 ? 60000 : 30000;
       void syncLoop();
       void report();
       return;
     }
     if (!feed?.revision || !Array.isArray(feed.items)) throw Error('Invalid playlist response.');
     pollFailures = 0;
+    unchangedChecks = 0;
     if (checkPause(feed)) return;
     receiveAlert(feed);
     updateKey(feed.wifiKey);
@@ -685,7 +705,8 @@ async function poll() {
       delay = 1000;
       return;
     }
-    delay = Math.min(120000, 30000 * 2 ** Math.min(2, pollFailures++));
+    unchangedChecks = 0;
+    delay = Math.min(300000, 30000 * 2 ** Math.min(4, pollFailures++));
     if (paused) return;
     const saved = pair && loadOffline(pair.id);
     if (saved && !offlinePlaying && (await canPlay(saved)) && !localMode)
@@ -694,7 +715,7 @@ async function poll() {
       });
     else if (!items.length) message('Studio unavailable. Reconnecting…');
   } finally {
-    if (!stopped) pollTimer = setTimeout(poll, delay);
+    if (!stopped) pollTimer = setTimeout(poll, delay + (delay >= 30000 ? Math.floor(Math.random() * 2000) : 0));
   }
 }
 if (!bundledPlayer() && 'serviceWorker' in navigator)

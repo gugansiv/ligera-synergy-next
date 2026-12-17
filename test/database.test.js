@@ -40,8 +40,8 @@ test('Postgres records, cache invalidation, expiry and usage', async (t) => {
   await s.del('a');
   assert.equal(await read('a'), null);
   assert.deepEqual(
-    [69, 70, 90].map((u) => classify(u, 100).level),
-    ['normal', 'warning', 'critical']
+    [69, 70, 84, 85, 94, 95].map((u) => classify(u, 100).level),
+    ['normal', 'warning', 'warning', 'high', 'high', 'critical']
   );
   await db.exec("INSERT INTO signage_usage VALUES(now(),'blob.simple',20)");
   assert.equal((await usageSummary(run)).allowances[0].used, 20);
