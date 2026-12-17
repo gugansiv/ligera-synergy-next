@@ -22,7 +22,7 @@ import { businessCRM } from './crm.js';
 import { capabilities, allAccess, may, requiredAccess } from '../lib/access.js';
 import { workspaceViews } from './workspace-views.js';
 
-import { currentList, types } from '../lib/model.js';
+import { currentList, types, programChoices, playlistGroups } from '../lib/model.js';
 const $ = (s) => document.querySelector(s),
   esc = (v) =>
     String(v ?? '').replace(
@@ -202,6 +202,7 @@ function more(kind, id, extra = '') {
     group: [['renameGroup', 'Rename group']],
     asset: [],
     playlist: [],
+    playlistGroup: [],
   };
   if (kind === 'asset') {
     const mime = state.assets.find((a) => a.id === id)?.mime;
@@ -220,7 +221,7 @@ function more(kind, id, extra = '') {
     '" data-id="' +
     esc(id) +
     '">' +
-    (kind === 'asset' ? 'Remove from library' : 'Delete ' + kind) +
+    (kind === 'asset' ? 'Remove from library' : 'Delete ' + (kind === 'playlistGroup' ? 'playlist group' : kind)) +
     '</button></div></details>'
   );
 }
@@ -237,7 +238,7 @@ const options = (list, v) =>
         '</option>'
     )
     .join('');
-const listName = (id) => state.playlists.find((x) => x.id === id)?.name || 'Unassigned';
+const listName = (id) => programChoices(state).find((x) => x.id === id)?.name || 'Unassigned';
 const seen = (sc) =>
   !sc.lastSeen
       ? 'Awaiting player'
@@ -327,7 +328,7 @@ function screenCard(sc, studio) {
     '">' +
     esc(contact) +
     '</dd></div></dl><div class="display-actions">' +
-    btn('program', 'Assign playlist', sc.id) + btn('pair', 'Player link', sc.id) +
+    btn('program', 'Assign content', sc.id) + btn('pair', 'Player link', sc.id) +
     more('screen', sc.id) +
     '</div></article>'
   );
@@ -568,7 +569,7 @@ function draw(dashboard) {
   }
   if (tab === 'Playlists')
     panel.innerHTML =
-      heading('Playlists', btn('playlist', 'Create playlist')) +
+      heading('Playlists', btn('playlist', 'Create playlist') + ' ' + btn('playlistGroup', 'Create playlist group')) +
       '<div class="cards">' +
       (state.playlists
         .map(
@@ -589,7 +590,14 @@ function draw(dashboard) {
             '</div>'
         )
         .join('') || '<p>Build a sequence from your uploaded media.</p>') +
-      '</div>';
+      '</div>' +
+      heading('Playlist groups', '') +
+      '<div class="cards">' +
+      (playlistGroups(state).map(g => '<article class="card"><h3>' + esc(g.name) + '</h3><p>' +
+        g.members.length + ' playlists · ' + state.screens.filter(sc => [sc.playlist, sc.schedule?.playlist, ...(sc.rules||[]).map(r=>r.playlist)].includes(g.id)).length +
+        ' assigned screens</p><ol>' + g.members.map(id=>'<li>'+esc(listName(id))+'</li>').join('') +
+        '</ol>' + btn('playlistGroup','Edit group',g.id) + more('playlistGroup',g.id) + '</article>').join('') ||
+        '<p>Create a playlist group to play several playlists on one screen in order.</p>') + '</div>';
 }
 function pairingFields(code, required) {
   return (
@@ -1045,7 +1053,7 @@ async function act(action, id, kind) {
     const screen = state.screens.find((s) => s.id === id);
     return form(
       'Clear playback on ' + screen.name + '?',
-      '<p>This clears the default playlist and all scheduled rules for this screen. It takes effect when the player next connects.</p>',
+      '<p>This clears the default playlist or playlist group and all scheduled rules for this screen. It takes effect when the player next connects.</p>',
       'Clear assignment',
       () => save({ action, id })
     );
@@ -1054,7 +1062,7 @@ async function act(action, id, kind) {
     const item =
       kind === 'group'
         ? id
-        : state[{ screen: 'screens', asset: 'assets', playlist: 'playlists' }[kind]].find(
+        : state[{ screen: 'screens', asset: 'assets', playlist: 'playlists', playlistGroup: 'playlistGroups' }[kind]].find(
             (x) => x.id === id
           ).name;
     const notes = {
@@ -1062,11 +1070,12 @@ async function act(action, id, kind) {
       group: 'Member screens keep their existing playlists and schedules.',
       asset: 'This removes the library entry. Uploaded files stay in storage.',
       playlist: 'This deletes the sequence. Its media stays in your library.',
+      playlistGroup: 'This removes the playlist group, not its member playlists. Unassign it from screens first.',
     };
     return form(
       (kind === 'asset' ? 'Remove ' : 'Delete ') + item + '?',
       '<p>' + notes[kind] + '</p>',
-      kind === 'asset' ? 'Remove from library' : 'Delete ' + kind,
+      kind === 'asset' ? 'Remove from library' : 'Delete ' + (kind === 'playlistGroup' ? 'playlist group' : kind),
       () => save({ action, id, kind })
     );
   }
@@ -1256,6 +1265,32 @@ async function act(action, id, kind) {
       onDone: async () => {if (isCurrent()) await refresh();},
     });
   }
+  if (action === 'playlistGroup') {
+    if (!state.playlists.length) throw Error('Create a playlist first.');
+    const original=state, group=playlistGroups(state).find(g=>g.id===id);
+    const members=[...(group?.members||[])];
+    form(group?'Edit playlist group':'Create playlist group',
+      label('Group name',field('name',group?.name||'')) +
+      '<p>Playlists play in the order shown and repeat. The first playlist controls the layout, orientation and advertising settings for the group. Each playlist keeps its own media timing and validity.</p>'+
+      '<div id="group-members"></div><div class="row"><select id="group-add" aria-label="Choose playlist"></select><button type="button" id="add-group-member">Add playlist</button></div>',
+      'Save playlist group',fd=>save({action,id:id||undefined,name:fd.get('name'),members},original));
+    const host=$('#group-members'), select=$('#group-add'), add=$('#add-group-member');
+    function renderMembers(){
+      host.innerHTML=members.map((member,i)=>'<div class="row" style="align-items:center;flex-wrap:wrap"><strong>'+ (i+1)+'. '+esc(listName(member))+'</strong> <button type="button" class="quiet" data-index="'+i+'" data-move="-1" '+(i===0?'disabled':'')+'>↑ Earlier</button> <button type="button" class="quiet" data-index="'+i+'" data-move="1" '+(i===members.length-1?'disabled':'')+'>↓ Later</button> <button type="button" class="quiet" data-index="'+i+'" data-move="remove">Remove</button></div>').join('')||'<p>No playlists added yet.</p>';
+      select.innerHTML=options(original.playlists.filter(p=>!members.includes(p.id)));
+      add.disabled=members.length>=10||!select.options.length;
+    }
+    host.onclick=e=>{
+      const button=e.target.closest('button[data-move]');if(!button)return;
+      const i=Number(button.dataset.index),move=button.dataset.move;
+      if(move==='remove')members.splice(i,1);
+      else {const j=i+Number(move);if(j>=0&&j<members.length)[members[i],members[j]]=[members[j],members[i]];}
+      renderMembers();
+    };
+    add.onclick=()=>{if(select.value&&!members.includes(select.value)&&members.length<10){members.push(select.value);renderMembers();}};
+    renderMembers();
+    return;
+  }
   if (action === 'playlist') customerTools().playlist(id);
   if (action === 'publish') {
     if (!state.playlists.length) throw Error('Create a playlist first.');
@@ -1265,12 +1300,12 @@ async function act(action, id, kind) {
       'Publish to ' + sc.name,
       label(
         'Default playlist',
-        '<select name="default">' + options(state.playlists, sc.playlist) + '</select>'
+        '<select name="default">' + options(programChoices(state), sc.playlist) + '</select>'
       ) +
         label(
           'Daily override · London time',
           '<select name="override"><option value="">No override</option>' +
-            options(state.playlists, w?.playlist) +
+            options(programChoices(state), w?.playlist) +
             '</select>'
         ) +
         label(
