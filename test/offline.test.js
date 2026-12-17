@@ -20,6 +20,7 @@ function environment(t) {
         const c = {
           put: async (k, v) => files.set(k, v),
           match: async (k) => files.get(k)?.clone(),
+          keys: async () => [...files.keys()].map((path) => ({ url: 'https://studio.test' + path })),
         };
         cache.set(key, c);
         return c;
@@ -121,4 +122,20 @@ test('rotated media links reuse the previous download only on the paired screen'
   assert.equal(request.mock.callCount(), 1);
   await saveOffline(snapshot('three'), 'b');
   assert.equal(request.mock.callCount(), 2);
+});
+
+test('matching cloud cache activates without another network download and keeps live metadata', async (t) => {
+  environment(t);
+  const { cachedCloudFeed } = await import('../src/offline.js');
+  const request = t.mock.method(globalThis, 'fetch', async () => new Response('video'));
+  const snapshot = { revision: 'one', items: [{mime:'video/mp4',contentKey:'media/a.mp4',url:'https://example.org/a'}], weather: {status:'old'} };
+  await saveOffline(snapshot, 'one');
+  const copy = await cachedCloudFeed({...snapshot, weather:{status:'fresh'}}, 'one');
+  assert.match(copy.feed.items[0].url, /^\/offline-media\//);
+  assert.equal(copy.feed.weather.status, 'fresh');
+  assert.equal(request.mock.callCount(), 1);
+  assert.equal(await cachedCloudFeed({...snapshot,revision:'two'}, 'one'), null);
+  assert.equal(await cachedCloudFeed(snapshot, 'two'), null);
+  assert.equal(await cachedCloudFeed({...snapshot,items:[...snapshot.items,{mime:'text/html',url:'https://example.org'}]}, 'one'), null);
+  copy.release();
 });
