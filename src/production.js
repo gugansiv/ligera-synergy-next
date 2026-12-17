@@ -140,7 +140,7 @@ export function productionTools({ state, form, label, field, options, save, esc 
       'Schedule · ' + (groupName || sc.name),
       (groupName ? '<p>Publishing applies this program to every current member.</p>' : '') +
         pick('base', 'Default playlist or playlist group', programChoices(state), sc.playlist) +
-        '<p>London time. The first matching rule plays. An overnight rule belongs to its starting day.</p><div id="rules"></div><button type="button" class="quiet" id="appendRule">Add time window</button>',
+        '<p>London time. The first eligible replacement rule plays; a higher-priority mixed campaign can be inserted into it. An overnight rule belongs to its starting day.</p><div id="rules"></div><button type="button" class="quiet" id="appendRule">Add time window</button>',
       'Publish schedule',
       (fd) => save({ action: 'program', id, group: groupName, playlist: fd.get('base'), rules })
     );
@@ -155,6 +155,8 @@ export function productionTools({ state, form, label, field, options, save, esc 
             (i + 1) +
             '</legend>' +
             pick('playlist', 'Playlist or playlist group', programChoices(state), r.playlist) +
+            label('Playback mode','<select name="mode"><option value="replace" '+(r.mode!=='mixed'?'selected':'')+'>Replace regular slides</option><option value="mixed" '+(r.mode==='mixed'?'selected':'')+'>Mix with regular slides</option></select>') +
+            label('Campaign interval (regular slides)','<input type="number" name="every" min="1" max="100" step="1" value="'+esc(r.every||3)+'" '+(r.mode==='mixed'?'required':'disabled')+'>') +
             label('Start', input('start', 'time', r.start)) +
             label('End', input('end', 'time', r.end)) +
             label('From date', input('from', 'date', r.from)) +
@@ -181,6 +183,12 @@ export function productionTools({ state, form, label, field, options, save, esc 
         r = rules[+f.dataset.index];
       if (e.target.name === 'day')
         r.days = [...f.querySelectorAll('[name=day]:checked')].map((x) => +x.value);
+      else if(e.target.name==='mode'){
+        r.mode=e.target.value;
+        if(r.mode==='mixed')r.every=r.every||3;
+        else delete r.every;
+        render();
+      } else if(e.target.name==='every')r.every=Number(e.target.value);
       else if (e.target.name) r[e.target.name] = e.target.value;
     };
     container.onclick = (e) => {
