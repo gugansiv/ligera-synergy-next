@@ -58,7 +58,7 @@ export function workspaceViews({ state, esc, btn, more, seen, listName, currentL
     const buttons = [];
     const extra = [];
     if (live) {
-      buttons.push(btn('program', 'Assign playlist', s.id), btn('code', 'Pair this screen', s.id));
+      buttons.push(btn('program', 'Assign content', s.id), btn('code', 'Pair this screen', s.id));
       extra.push(btn('pair', 'Player link', s.id));
       if (state.global && status === 'approved') extra.push(btn('licence', 'Manage licence', s.id));
     } else {
@@ -69,7 +69,7 @@ export function workspaceViews({ state, esc, btn, more, seen, listName, currentL
         buttons.push(btn('paymentTicket', 'Payment ticket', s.id));
       if (['rejected', 'revoked'].includes(status))
         buttons.push(btn('requestScreen', 'Request again', s.id));
-      extra.push(btn('program', 'Assign playlist', s.id));
+      extra.push(btn('program', 'Assign content', s.id));
     }
     return buttons.join('') + more('screen', s.id, extra.join(''));
   }
