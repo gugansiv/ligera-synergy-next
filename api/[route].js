@@ -346,7 +346,7 @@ export default async function handler(req, res) {
           )
         );
       const now = new Date();
-      const list = activePlaylist(sc,data.playlists,now);
+      const list = activePlaylist(sc,data.playlists,now,data.playlistGroups);
       const today = localDate(now);
       const broadcast = activeBroadcast(data, sc.id, now.getTime());
       const usable = new Set(

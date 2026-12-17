@@ -1,5 +1,5 @@
 import { eligible, localDate } from '../lib/playback.js';
-import { activePlaylist } from '../lib/model.js';
+import { activePlaylist, assignedPlaylistIds, programChoices } from '../lib/model.js';
 import { activeRule } from '../lib/presentation.js';
 import { playlistActive } from '../lib/playlist-timing.js';
 const clock=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -19,9 +19,9 @@ export function londonInstant(day,minutes){
 const asMinute=t=>{const [h,m]=t.split(':').map(Number);return h*60+m;};
 const labelTime=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
 const rulesFor=sc=>sc.rules||(sc.schedule?[{...sc.schedule,days:[]}]:[]);
-export function daySegments(screen,playlists,day){
+export function daySegments(screen,playlists,day,groups=[]){
   const rules=rulesFor(screen);
-  const ids=new Set([screen.playlist,...rules.map(r=>r.playlist)]);
+  const ids=new Set([screen.playlist,...rules.map(r=>r.playlist)].flatMap(id=>assignedPlaylistIds(id,groups)));
   const boundaries=new Set([0,1440]);
   for(const rule of [...rules,...playlists.filter(p=>ids.has(p.id)&&p.validity).map(p=>p.validity)]){
     for(const t of [rule.start,rule.end])if(typeof t==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t))boundaries.add(asMinute(t));
@@ -29,8 +29,8 @@ export function daySegments(screen,playlists,day){
   const points=[...boundaries].sort((a,b)=>a-b),segments=[];
   for(let i=0;i<points.length-1;i++){
     const start=points[i],end=points[i+1],at=londonInstant(day,start);
-    const playlist=activePlaylist(screen,playlists,at);
-    const matches=rules.filter(r=>activeRule(r,at)&&playlistActive(playlists.find(p=>p.id===r.playlist),at));
+    const playlist=activePlaylist(screen,playlists,at,groups);
+    const matches=rules.filter(r=>activeRule(r,at)&&assignedPlaylistIds(r.playlist,groups).some(id=>playlistActive(playlists.find(p=>p.id===id),at)));
     const campaign=matches[0]?.campaign||'';
     const conflict=matches.length>1;
     const previous=segments.at(-1),id=playlist?.id||'';
@@ -52,7 +52,7 @@ export function showPlanner({panel,state,esc,btn,canPublish=false,publish}){
   function previewScreens(){return visible().map(s=>draft?.targets.includes(s.id)?{...s,rules:[draft.rule,...rulesFor(s)],schedule:null}:s);}
   function daySummary(d,screens){
     const names=new Set();let conflicts=0,assigned=0;
-    for(const s of screens){const segments=daySegments(s,state.playlists,d);if(segments.some(x=>x.id))assigned++;for(const x of segments){if(x.id)names.add(x.name);if(x.conflict)conflicts++;}}
+    for(const s of screens){const segments=daySegments(s,state.playlists,d,state.playlistGroups);if(segments.some(x=>x.id))assigned++;for(const x of segments){if(x.id)names.add(x.name);if(x.conflict)conflicts++;}}
     return {names:[...names],conflicts,assigned};
   }
   function render(){
@@ -64,7 +64,7 @@ export function showPlanner({panel,state,esc,btn,canPublish=false,publish}){
     q('[data-stats]').innerHTML='<div><small>Displays</small><strong>'+screens.length+'</strong></div><div><small>Scheduled playlists on selected day</small><strong>'+summary.names.length+'</strong></div><div><small>Overlap periods on selected day</small><strong>'+summary.conflicts+'</strong></div>';
     if(!screens.length)calendar.innerHTML='<p>Register or select a display to see its schedule.</p>';
     else if(mode==='Day'){
-      calendar.innerHTML='<div class="campaign-timeline"><div class="campaign-ruler"><span>Display</span><div>'+Array.from({length:7},(_,i)=>'<span>'+labelTime(i*240)+'</span>').join('')+'</div></div>'+screens.map(sc=>'<div class="campaign-row"><div><strong>'+esc(sc.name)+'</strong><small>'+esc(sc.location||'Unspecified')+'</small></div><div class="campaign-track">'+daySegments(sc,state.playlists,day).map(s=>'<button type="button" class="campaign-block '+(s.conflict?'overlap':'')+'" style="left:'+(s.start/14.4)+'%;width:'+((s.end-s.start)/14.4)+'%;background:'+colour(s.id)+'" data-minute="'+s.start+'" title="'+esc(labelTime(s.start)+'–'+labelTime(s.end)+' '+(s.campaign||s.name)+(s.conflict?' · Overlap':''))+'"><span>'+esc(s.campaign||s.name)+'</span><small>'+labelTime(s.start)+'–'+labelTime(s.end)+'</small></button>').join('')+'</div></div>').join('')+'</div>';
+      calendar.innerHTML='<div class="campaign-timeline"><div class="campaign-ruler"><span>Display</span><div>'+Array.from({length:7},(_,i)=>'<span>'+labelTime(i*240)+'</span>').join('')+'</div></div>'+screens.map(sc=>'<div class="campaign-row"><div><strong>'+esc(sc.name)+'</strong><small>'+esc(sc.location||'Unspecified')+'</small></div><div class="campaign-track">'+daySegments(sc,state.playlists,day,state.playlistGroups).map(s=>'<button type="button" class="campaign-block '+(s.conflict?'overlap':'')+'" style="left:'+(s.start/14.4)+'%;width:'+((s.end-s.start)/14.4)+'%;background:'+colour(s.id)+'" data-minute="'+s.start+'" title="'+esc(labelTime(s.start)+'–'+labelTime(s.end)+' '+(s.campaign||s.name)+(s.conflict?' · Overlap':''))+'"><span>'+esc(s.campaign||s.name)+'</span><small>'+labelTime(s.start)+'–'+labelTime(s.end)+'</small></button>').join('')+'</div></div>').join('')+'</div>';
       for(const b of calendar.querySelectorAll('[data-minute]'))b.onclick=()=>{q('[data-preview-time]').value=labelTime(Number(b.dataset.minute));inspect();q('[data-results]').scrollIntoView({block:'nearest'});};
     }else{
       const offset=mode==='Month'?(new Date(first+'T12:00Z').getUTCDay()+6)%7:0;
@@ -82,7 +82,7 @@ export function showPlanner({panel,state,esc,btn,canPublish=false,publish}){
     const t=q('[data-preview-time]').value;if(!t){q('[data-results]').textContent='Choose a time.';return;}
     const when=londonInstant(day,asMinute(t));
     q('[data-results]').innerHTML=previewScreens().map(s=>{
-      const playlist=activePlaylist(s,state.playlists,when);
+      const playlist=activePlaylist(s,state.playlists,when,state.playlistGroups);
       const count=playlist?.items.filter(i=>{const a=state.assets.find(x=>x.id===i.asset);return a&&eligible(a,s.id,when)&&eligible(i,s.id,when);}).length;
       return '<article><div><h3>'+esc(s.name)+'</h3><p>'+esc(s.location||'Location unspecified')+'</p></div><div><strong>'+esc(playlist?.name||'No playlist assigned')+'</strong><p>'+(playlist?count+' eligible items of '+playlist.items.length:'Choose a default playlist or schedule.')+'</p></div>'+btn('program','Edit schedule',s.id)+'</article>';
     }).join('')||'<p>No screens selected.</p>';
@@ -95,7 +95,7 @@ export function showPlanner({panel,state,esc,btn,canPublish=false,publish}){
     const section=q('[data-create]');
     if(!state.playlists.length||!state.screens.length){section.hidden=false;section.textContent='Create a playlist and register a display before scheduling a campaign.';return;}
     section.hidden=false;
-    section.innerHTML='<div class="campaign-create-head"><h2>Create campaign</h2><button type="button" class="quiet" data-cancel>×</button></div><form data-campaign-form><label>Campaign name<input name="name" required maxlength="100" placeholder="e.g. Breakfast offers"></label><label>Choose playlist<select name="playlist" required><option value="">Select a playlist</option>'+state.playlists.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('')+'</select></label><fieldset><legend>Where should it play?</legend><div class="campaign-targets">'+state.screens.map(s=>'<label><input type="checkbox" name="target" value="'+esc(s.id)+'"> <span>'+esc(s.name)+' <small>'+esc(s.location||'')+'</small></span></label>').join('')+'</div></fieldset><fieldset><legend>When should it play?</legend><label class="campaign-check"><input type="checkbox" name="allDay" checked> Play all day</label><div class="campaign-pair" data-hours hidden><label>Start time<input name="start" type="time" value="08:00" required></label><label>End time<input name="end" type="time" value="12:00" required></label></div><label>Repeat<select name="repeat"><option value="every">Every day</option><option value="weekdays">Weekdays</option><option value="weekends">Weekends</option><option value="custom">Choose days</option><option value="once">One-time campaign</option></select></label><div class="campaign-days">'+['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((n,i)=>'<label><input type="checkbox" name="day" value="'+((i+1)%7)+'" checked> '+n+'</label>').join('')+'</div><div class="campaign-pair"><label>Start date (optional)<input type="date" name="from"></label><label>End date (optional)<input type="date" name="until"></label></div><small>Overnight hours belong to the starting day. Blank dates mean no date limit.</small></fieldset><p class="campaign-note">New campaigns take priority over existing matching rules on selected screens. Default playlists and existing rules are preserved.</p><p data-draft-status role="status"></p><div class="campaign-form-actions"><button type="button" class="quiet" data-draft-preview>Preview campaign</button><button type="submit">Publish campaign</button></div></form>';
+    section.innerHTML='<div class="campaign-create-head"><h2>Create campaign</h2><button type="button" class="quiet" data-cancel>×</button></div><form data-campaign-form><label>Campaign name<input name="name" required maxlength="100" placeholder="e.g. Breakfast offers"></label><label>Choose playlist<select name="playlist" required><option value="">Select a playlist</option>'+programChoices(state).map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('')+'</select></label><fieldset><legend>Where should it play?</legend><div class="campaign-targets">'+state.screens.map(s=>'<label><input type="checkbox" name="target" value="'+esc(s.id)+'"> <span>'+esc(s.name)+' <small>'+esc(s.location||'')+'</small></span></label>').join('')+'</div></fieldset><fieldset><legend>When should it play?</legend><label class="campaign-check"><input type="checkbox" name="allDay" checked> Play all day</label><div class="campaign-pair" data-hours hidden><label>Start time<input name="start" type="time" value="08:00" required></label><label>End time<input name="end" type="time" value="12:00" required></label></div><label>Repeat<select name="repeat"><option value="every">Every day</option><option value="weekdays">Weekdays</option><option value="weekends">Weekends</option><option value="custom">Choose days</option><option value="once">One-time campaign</option></select></label><div class="campaign-days">'+['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((n,i)=>'<label><input type="checkbox" name="day" value="'+((i+1)%7)+'" checked> '+n+'</label>').join('')+'</div><div class="campaign-pair"><label>Start date (optional)<input type="date" name="from"></label><label>End date (optional)<input type="date" name="until"></label></div><small>Overnight hours belong to the starting day. Blank dates mean no date limit.</small></fieldset><p class="campaign-note">New campaigns take priority over existing matching rules on selected screens. Default playlists and existing rules are preserved.</p><p data-draft-status role="status"></p><div class="campaign-form-actions"><button type="button" class="quiet" data-draft-preview>Preview campaign</button><button type="submit">Publish campaign</button></div></form>';
     const form=section.querySelector('form'),status=section.querySelector('[data-draft-status]'),fields=form.elements;
     function read(){
       const fd=new FormData(form),name=String(fd.get('name')||'').trim(),targets=fd.getAll('target'),playlist=fd.get('playlist'),repeat=fd.get('repeat'),from=fd.get('from')||'',until=repeat==='once'?from:fd.get('until')||'';
