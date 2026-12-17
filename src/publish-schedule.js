@@ -1,3 +1,9 @@
+function definition(workspace,id) {
+  const p=workspace.playlists.find(p=>p.id===id);
+  if(p)return p;
+  const g=workspace.playlistGroups?.find(g=>g.id===id);
+  return g&&{...g,playlists:g.members.map(id=>workspace.playlists.find(p=>p.id===id))};
+}
 // Compare the exact target set and each programme, ignoring live heartbeats.
 function targets(workspace, cmd) {
   return workspace.screens
@@ -28,8 +34,8 @@ export async function publishSchedule(api, original, command, onConflict = () =>
     );
   }
   for (const id of new Set([draft.playlist, ...draft.rules.map((r) => r.playlist)])) {
-    const prior = original.playlists.find((p) => p.id === id);
-    const current = latest.playlists.find((p) => p.id === id);
+    const prior = definition(original,id);
+    const current = definition(latest,id);
     if (!prior || !current || JSON.stringify(prior) !== JSON.stringify(current)) {
       onConflict();
       throw Error(
