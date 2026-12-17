@@ -201,7 +201,7 @@ export function customer({
               ' – ' +
               esc(r.end) +
               ' · ' +
-              esc(programChoices(state).find(p=>p.id===r.playlist)?.name) +
+              esc(programChoices(state).find(p=>p.id===r.playlist)?.name) + (r.mode==='mixed'?' · every '+esc(r.every)+' slides':'') +
               '</div>'
           )
           .join('') +
