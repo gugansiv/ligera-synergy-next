@@ -19,7 +19,7 @@ import { renderWeather } from './weather-widget.js';
 import './weather-widget.css';
 import { mountWidgets } from './extra-widgets.js';
 import './widget-library.css';
-import { eligible } from '../lib/playback.js';
+import { eligible, mixedSlot, advanceMixed } from '../lib/playback.js';
 import { playbackSeconds } from '../lib/playlist-timing.js';
 let fit = 'cover',
   fading = false;
@@ -183,7 +183,7 @@ if (q.get('id') && q.get('key')) {
 }
 if (!pair?.id || !pair?.key) pair = null;
 let adverts = [],
-  adIndex = 0;
+  adIndex = 0, mixedCursor = {index:0,regular:0,adIndex:0};
 let feedVersion = null,
   onlineFeed = null,
   offlinePlaying = false;
@@ -256,8 +256,13 @@ function play() {
     message('Waiting for a playlist.');
     return;
   }
-  const slot = items[index % items.length];
-  const item = slot.advert && adverts.length ? adverts[adIndex++ % adverts.length] : slot;
+  const every = sourceFeed?.campaignEvery;
+  const loop = sourceFeed?.display?.loop !== false;
+  const mixed = Number.isInteger(every) && every > 0;
+  const choice = mixed ? mixedSlot(mixedCursor,items,adverts,every,loop) : null;
+  if(mixed && !choice){message('Playback complete.');return;}
+  const slot = mixed ? choice.item : items[index % items.length];
+  const item = !mixed && slot.advert && adverts.length ? adverts[adIndex++ % adverts.length] : slot;
   const el = mediaNode(item),
     video = el.tagName === 'VIDEO';
   const seconds = playbackSeconds(item);
@@ -266,6 +271,11 @@ function play() {
   current = el;
   function next() {
     if (current !== el) return;
+    if(mixed){
+      mixedCursor=advanceMixed(mixedCursor,choice,loop,items.length);
+      play();
+      return;
+    }
     if (sourceFeed?.display?.loop === false && index === items.length - 1) {
       message('Playback complete.');
       return;
@@ -279,7 +289,7 @@ function play() {
   }
   function advance() {
     if (
-      sourceFeed?.display?.loop !== false &&
+      !mixed && sourceFeed?.display?.loop !== false &&
       items.length === 1 &&
       !slot.advert &&
       video &&
@@ -366,13 +376,14 @@ function applyFeed(feed, offline) {
   const changed = feed.revision !== revision || offlinePlaying !== offline;
   offlinePlaying = offline;
   const allowed = (item) => eligible(item, pair?.id);
-  items = feed.items.filter(allowed);
+  items = feed.items.filter(i => allowed(i) && !(feed.campaignEvery && i.advert));
   updateWeather(items.length?feed.display?.weather:null,feed.weather);
   updateExtras(items.length?feed.display?.widgets:null,feed.news);
   adverts = (feed.adverts || []).filter(allowed);
   if (!changed) return;
   adIndex = 0;
   index = 0;
+  mixedCursor = {index:0,regular:0,adIndex:0};
   configure(
     feed.display,
     Object.fromEntries(Object.entries(feed.regions || {}).filter(([, v]) => allowed(v)))
@@ -395,7 +406,7 @@ setInterval(() => {
   )
     return;
   const available = (i) => eligible(i, pair.id);
-  const next = feed.items.filter(available);
+  const next = feed.items.filter(i => available(i) && !(feed.campaignEvery && i.advert));
   const nextAds = (feed.adverts || []).filter(available);
   const regions = Object.entries(feed.regions || {}).filter(([, v]) => available(v));
   const different = (a, b) => a.length !== b.length || a.some((v, i) => v !== b[i]);
@@ -412,6 +423,7 @@ setInterval(() => {
     items = next;
     adverts = nextAds;
     index = adIndex = 0;
+    mixedCursor = {index:0,regular:0,adIndex:0};
     play();
   }
 }, 1000);
