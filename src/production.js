@@ -1,4 +1,5 @@
 import { layouts, zones, layoutNames, validWeights, portraitLayouts } from '../lib/presentation.js';
+import { programChoices } from '../lib/model.js';
 export function productionTools({ state, form, label, field, options, save, esc }) {
   const pick = (key, title, items, value = '', optional = false) =>
     label(
@@ -138,7 +139,7 @@ export function productionTools({ state, form, label, field, options, save, esc 
     form(
       'Schedule · ' + (groupName || sc.name),
       (groupName ? '<p>Publishing applies this program to every current member.</p>' : '') +
-        pick('base', 'Default playlist', state.playlists, sc.playlist) +
+        pick('base', 'Default playlist or playlist group', programChoices(state), sc.playlist) +
         '<p>London time. The first matching rule plays. An overnight rule belongs to its starting day.</p><div id="rules"></div><button type="button" class="quiet" id="appendRule">Add time window</button>',
       'Publish schedule',
       (fd) => save({ action: 'program', id, group: groupName, playlist: fd.get('base'), rules })
@@ -153,7 +154,7 @@ export function productionTools({ state, form, label, field, options, save, esc 
             '"><legend>Priority ' +
             (i + 1) +
             '</legend>' +
-            pick('playlist', 'Playlist', state.playlists, r.playlist) +
+            pick('playlist', 'Playlist or playlist group', programChoices(state), r.playlist) +
             label('Start', input('start', 'time', r.start)) +
             label('End', input('end', 'time', r.end)) +
             label('From date', input('from', 'date', r.from)) +
