@@ -9,7 +9,7 @@ import { mountWidgets } from './extra-widgets.js';
 import { weatherStyles } from '../lib/widgets.js';
 import './widget-library.css';
 import './screen-designer.css';
-import { activePlaylist } from '../lib/model.js';
+import { activePlaylist, programChoices, assignedPlaylistIds } from '../lib/model.js';
 import './customer.css';
 
 export function customer({
@@ -92,7 +92,7 @@ export function customer({
       );
     }
     const alert = activeBroadcast(state, sc.id);
-    const p = activePlaylist(sc,playlists,now);
+    const p = activePlaylist(sc,playlists,now,state.playlistGroups);
     return (
       '<div class="still ' +
       (seen(sc) === 'Online' ? '' : 'dim') +
@@ -189,7 +189,7 @@ export function customer({
       const shown = rules.filter((r) => activeRule({ ...r, start: '00:00', end: '00:00' }, now));
       host.querySelector('.day-line').innerHTML =
         '<div>Default · ' +
-        esc(list(sc.playlist)?.name || 'Unassigned') +
+        esc(programChoices(state).find(p=>p.id===sc.playlist)?.name || 'Unassigned') +
         '</div>' +
         shown
           .map(
@@ -201,7 +201,7 @@ export function customer({
               ' – ' +
               esc(r.end) +
               ' · ' +
-              esc(list(r.playlist)?.name) +
+              esc(programChoices(state).find(p=>p.id===r.playlist)?.name) +
               '</div>'
           )
           .join('') +
@@ -240,7 +240,7 @@ export function customer({
       setup.replaceChildren(...Array.from(temp.children).slice(0,3));right.replaceChildren(...Array.from(temp.children));
       const background=document.createElement('label');background.innerHTML='Background colour<input type="color" name="background" value="'+esc(d.background||'#101615')+'">';
       setup.append(background);
-      const affected=screens.filter(sc=>sc.playlist===p.id||sc.schedule?.playlist===p.id||sc.rules?.some(r=>r.playlist===p.id));
+      const affected=screens.filter(sc=>[sc.playlist,sc.schedule?.playlist,...(sc.rules||[]).map(r=>r.playlist)].some(id=>assignedPlaylistIds(id,state.playlistGroups).includes(p.id)));
       const fields=editor.elements;
       const library=widgetLibrary(editor,d,()=>preview());
       // Retain the existing saved layout even when switching between preview modes.
