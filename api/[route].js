@@ -34,7 +34,7 @@ import {
   profile,
 } from '../lib/accounts.js';
 import { admin, screenKey, device, sign } from '../lib/auth.js';
-import { empty, activePlaylist, fail, types } from '../lib/model.js';
+import { empty, activeProgram, fail, types } from '../lib/model.js';
 import { playlistActive } from '../lib/playlist-timing.js';
 import { getWeather, validWeather } from '../lib/weather.js';
 import { getNews } from '../lib/news.js';
@@ -346,7 +346,7 @@ export default async function handler(req, res) {
           )
         );
       const now = new Date();
-      const list = activePlaylist(sc,data.playlists,now,data.playlistGroups);
+      const {playlist:list,rule:regularRule,campaign} = activeProgram(sc,data.playlists,now,data.playlistGroups);
       const today = localDate(now);
       const broadcast = activeBroadcast(data, sc.id, now.getTime());
       const usable = new Set(
@@ -358,10 +358,10 @@ export default async function handler(req, res) {
         ...defaultPlaybackDisplay(list?.display, studio === home),
         ...(list?.loop === false ? { loop: false } : {}),
       };
-      const ad = data.playlists.find((p) => p.id === display.ad && playlistActive(p,now));
+      const ad = campaign?.playlist || data.playlists.find((p) => p.id === display.ad && playlistActive(p,now));
       const mainRules=list?.validity?[list.validity]:[];
-      const adRules=[...mainRules,...(ad?.validity?[ad.validity]:[])];
-      const withRules=(item,rules)=>({...item,...(rules.length?{playlistRules:rules}:{})});
+      const adRules=[...mainRules,...(ad?.validity?[ad.validity]:[]),...(campaign?[campaign.rule,...(regularRule?[regularRule]:[])]:[])];
+      const withRules=(item,rules)=>({...item,...(rules.length?{playlistRules:[...(item.playlistRules||[]),...rules]}:{})});
       const byId = new Map(data.assets.map((a) => [a.id, a]));
       const describe = async (id) => {
         const a = byId.get(id);
@@ -379,10 +379,13 @@ export default async function handler(req, res) {
       };
       const enabled = (i) => usable.has(i.asset) && eligible(i, sc.id, now);
       const advertsInDate = (ad?.items || []).filter(enabled).map(i=>withRules(i,adRules));
+      const regular = (list?.items || []).filter(enabled).map(i=>withRules(i,mainRules));
+      const campaignEvery = campaign && advertsInDate.length && regular.length ? campaign.rule.every : null;
+      // Keep compatible advert markers for previously installed players; current
+      // players count regular slots across loops and ignore these markers.
       const slots = arrangeAdverts(
-        (list?.items || []).filter(enabled).map(i=>withRules(i,mainRules)),
-        advertsInDate.map((i) => ({ ...i, advert: true })),
-        display.every
+        regular, advertsInDate.map((i) => ({ ...i, advert: true })),
+        campaignEvery || display.every
       );
       const ids = new Set(
         [
@@ -395,7 +398,7 @@ export default async function handler(req, res) {
       const sources = Array.from(ids, (id) => byId.get(id));
       const revision = createHash('sha256')
         .update(
-          JSON.stringify([sc.name, list?.id, list?.name, display, slots, advertsInDate, sources])
+          JSON.stringify([sc.name, list?.id, list?.name, display, slots, advertsInDate, sources, campaignEvery])
         )
         .digest('base64url');
       // Refresh temporary media links before the minimum remaining delegation lifetime.
@@ -425,6 +428,7 @@ export default async function handler(req, res) {
         revision,
         items,
         adverts,
+        ...(campaignEvery?{campaignEvery}:{}),
         display,
         regions,
       });
