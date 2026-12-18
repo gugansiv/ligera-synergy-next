@@ -210,7 +210,7 @@ function record(item) {
   if (pending.length > 200) pending.shift();
 }
 async function report() {
-  if (sending || (!batch && !pending.length) || Date.now() - lastUpload < 120000) return;
+  if (!pair || sending || (!batch && !pending.length) || Date.now() - lastUpload < 120000) return;
   pending = pending.filter((e) => Date.now() - e.time < 86000000);
   if (batch && Date.now() - batch.events[0].time > 86000000) batch = null;
   if (!batch && !pending.length) return;
@@ -228,6 +228,7 @@ async function report() {
       lastUpload = Date.now();
     }
   } catch (error) {
+    if (batch === inFlight && [401,403,410].includes(error.status)) revokePairing();
     if (error.status === 400 && batch === inFlight) batch = null;
   } finally {
     sending = false;
@@ -619,24 +620,49 @@ function resetPlayback() {
   configure();
 }
 function revokePairing() {
-  resetPlayback();
-  try { writeCalibration(window.localStorage,pair?.id,{}); } catch {}
-  paused = '';
+  if (!pair) return;
+  const old = pair;
   pair = null;
+  paused = '';
+  try { localStorage.removeItem('screenPair'); } catch {}
+  try { localStorage.removeItem('pausedScreen'); } catch {}
+  try { sessionStorage.removeItem('pendingScreenPair'); } catch {}
+  message('Pairing revoked. Getting a new code…');
+  void clearOffline().catch(() => {});
+  try { resetPlayback(); } catch { main.replaceChildren(); }
+  try { writeCalibration(window.localStorage,old.id,{}); } catch {}
   calibrationId = undefined; localCalibration = {};
   if (calibrationPanel) calibrationPanel.hidden = true;
   applyGeometry();
-  message('Pairing revoked. Getting a new code…');
-  try {
-    localStorage.removeItem('screenPair');
-  } catch {}
-  void clearOffline().catch(() => {});
+  if (pollTimer) {
+    clearTimeout(pollTimer);
+    pollTimer = setTimeout(poll, 250);
+  }
 }
 
 let workspaceTag = null, pollFailures = 0,
   pollTimer,
   unchangedChecks = 0;
+async function verifyPairing() {
+  const active = pair;
+  if (!active) return;
+  try {
+    await requestJSON('/api/feed?screen=' + encodeURIComponent(active.id), {
+      headers: {'x-screen-key':active.key, 'x-check-pairing':'1'}, cache:'no-store'
+    }, 5000);
+  } catch (error) {
+    if (pair === active && [401,403,410].includes(error.status)) revokePairing();
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && pair) void verifyPairing();
+});
+window.addEventListener('pageshow', event => {
+  if (event.persisted) void verifyPairing();
+});
 window.addEventListener('online', () => {
+  workspaceTag = null;
+  void verifyPairing();
   if (pollTimer && !stopped) {
     clearTimeout(pollTimer);
     void poll();
@@ -663,7 +689,7 @@ async function poll() {
       '/api/feed?screen=' + encodeURIComponent(pair.id),
       { headers, cache: 'no-store' }, workspaceTag ? 45000 : 20000
     );
-    if (!pair) return;
+    if (!pair) { delay = 250; return; }
     workspaceTag = response.headers.get('x-workspace-tag');
     if (workspaceTag) delay = 500;
     if (response.status === 204 && onlineFeed && (!offlinePlaying || localMode)) {
@@ -707,6 +733,7 @@ async function poll() {
     void syncLoop();
     void report();
   } catch (error) {
+    if (!pair && stage !== 'Pairing') { delay = 250; return; }
     if (error.status === 403 || error.status === 401 || error.status === 410) {
       revokePairing();
       delay = 1000;
@@ -729,6 +756,7 @@ async function poll() {
       message(workspaceTag ? reason + '. Watching for changes…' : reason + '. Retrying in ' + Math.round(delay / 1000) + 's…');
     }
   } finally {
+    if (!pair && stage !== 'Pairing') delay = 250;
     if (!stopped) pollTimer = setTimeout(poll, delay + (delay >= 30000 ? Math.floor(Math.random() * 2000) : 0));
   }
 }
@@ -895,6 +923,7 @@ window.addEventListener('offline', async () => {
   }
 });
 async function startPlayback() {
+  if (pair && navigator.onLine !== false && loadOffline(pair.id)) await verifyPairing();
   if (pair) {
     try {
       const block = JSON.parse(localStorage.getItem('pausedScreen'));
