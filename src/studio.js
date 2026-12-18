@@ -240,7 +240,7 @@ const options = (list, v) =>
     .join('');
 const listName = (id) => programChoices(state).find((x) => x.id === id)?.name || 'Unassigned';
 const seen = (sc) =>
-  !sc.lastSeen
+  sc.pairingRevoked ? 'Revoked · pair again' : !sc.lastSeen
       ? 'Awaiting player'
       : Date.now() - sc.lastSeen < 360000
         ? 'Online'
