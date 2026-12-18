@@ -437,9 +437,24 @@ export default async function handler(req, res) {
       const version = revision + '.' + period + '.' + (broadcast?.id || '-') + ((display.weather||display.widgets?.news)?'.w'+Math.floor(Date.now()/900000):'');
       res.setHeader('X-Feed-Version', version);
       if (req.headers['x-feed-version'] === version) return res.status(204).end();
-      const assets = new Map(await mapLimited([...ids], async (id) => [id, await describe(id)]));
-      const items = slots.map((item) => ({ ...item, ...assets.get(item.asset) }));
-      const adverts = advertsInDate.map((item) => ({ ...item, ...assets.get(item.asset) }));
+      const resolved = await mapLimited([...ids], async (id) => {
+        try { return [id, await describe(id)]; }
+        catch (error) {
+          if (byId.get(id)?.mime === 'text/plain') throw error;
+          return null;
+        }
+      });
+      const assets = new Map(resolved.filter(Boolean));
+      const missing = [...ids].filter(id => !assets.has(id));
+      if (missing.length) {
+        console.warn('Feed media links unavailable', missing.length);
+        res.removeHeader('X-Feed-Version');
+        if (regular.length && !regular.some(i => assets.has(i.asset)) && !broadcast)
+          return res.status(503).json({error:'Playlist media temporarily unavailable.'});
+      }
+      const available = item => assets.has(item.asset);
+      const items = slots.filter(available).map((item) => ({ ...item, ...assets.get(item.asset) }));
+      const adverts = advertsInDate.filter(available).map((item) => ({ ...item, ...assets.get(item.asset) }));
       const regions = Object.fromEntries(
         ['side', 'bottom', 'logo']
           .filter((z) => assets.has(display[z]))
@@ -456,10 +471,11 @@ export default async function handler(req, res) {
         screen: sc.name,
         wifiKey: sign('wifi-link.' + studio),
         playlist: list?.name || null,
-        revision,
+        revision: missing.length ? revision + '.' + createHash('sha256').update(JSON.stringify(missing)).digest('hex') : revision,
+        ...(missing.length ? {partial:true} : {}),
         items,
         adverts,
-        ...(campaignEvery?{campaignEvery}:{}),
+        ...(campaignEvery && adverts.length?{campaignEvery}:{}),
         display,
         regions,
       });
