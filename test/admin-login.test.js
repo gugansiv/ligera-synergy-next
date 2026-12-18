@@ -64,7 +64,7 @@ test('password-only admin sign-in protects the cookie and ignores retired MFA se
       return value;
     },
   };
-  await prepareBrowserSession({ headers: { 'x-studio-browser': '1' } }, res);
+  await prepareBrowserSession({ headers: { 'x-studio-browser': '1' } }, res, { issueSessionCookie: true });
   const noOverride = async () => null;
   const token = await login({ password }, noOverride);
   assert.equal(admin({ headers: { 'x-access-token': token } }), 'admin');
@@ -77,3 +77,4 @@ test('password-only admin sign-in protects the cookie and ignores retired MFA se
   await assert.rejects(login({ password: 'wrong', code: '123456' }, noOverride), { status: 401 });
   delete process.env.SIGNAGE_ADMIN_TOTP_KEY;
 });
+
