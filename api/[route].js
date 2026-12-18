@@ -58,6 +58,15 @@ async function mediaURL(pathname) {
   return (await presignUrl(delegation, { operation: 'get', access: 'private', pathname }))
     .presignedUrl;
 }
+// Recovery archive entries only. Never match unrelated uploads, other studios or expired assets.
+const recoveredPosters=new Set(["Bon Appetit Café Breakfasts in Aylesbury.png","Bon Appetit Café Cold Drinks Menu.png","Bon Appetit Café Desserts Menu.png","Bon Appetit Café Lunch Favourites (1).png","Bon Appetit Café Set Breakfasts (1).png","Bon Appetit Café Toast Menu (1).png","Bon Appetit Café burger menu (1).png","Bon Appetit Café hot drinks menu.png","Bon Appetit Café lunch favourites (2).png","Bon Appetit Café salad menu (1).png","Bon Appetit Café set breakfast poster (1).png","Bon Appetit Café toasted panini menu.png","Chicken Curry Poster with Drink Included.png","Chilli Con Carne Poster With Drink Offer.png","Classic British Lunch Favourites.png","Jacket Potato Café Specials (1).png","Lasagne special with drink included.png","Little Appetites Kids Meal Poster.png","Little Appetites Kids’ Café Menu.png","Little Appetites children’s meal menu.png","Sandwiches & Rolls Café Menu (1).png","Shepherd’s Pie special with drink included.png","Sunday Roast Poster with Drink Included.png","Turkish Breakfast at Bon Appetit Café.png"]);
+function resolvePoster(source,library,usable){
+  if(source.storage||!source.path||source.mime!=='image/png'||!source.name)return source;
+  const name=source.name.normalize('NFC');
+  if(!recoveredPosters.has(name))return source;
+  const matches=library.filter(a=>a.storage==='r2'&&a.mime===source.mime&&a.name?.normalize('NFC')===name&&usable.has(a.id)&&a.path);
+  return matches.length===1?{...source,path:matches[0].path,storage:'r2',url:undefined}:source;
+}
 async function previewURL(asset){
   if(asset.storage==='r2')await reserve('b',readCost(asset));
   return assetURL(asset);
@@ -433,6 +442,8 @@ export default async function handler(req, res) {
           display.logo,
         ].filter((id) => id && usable.has(id))
       );
+      // Keep the scheduled IDs, durations and targeting rules intact.
+      for(const id of ids)byId.set(id,resolvePoster(byId.get(id),data.assets,usable));
       const sources = Array.from(ids, (id) => byId.get(id));
       const revision = createHash('sha256')
         .update(
