@@ -615,6 +615,7 @@ function draw(dashboard) {
       '</p><h1>Screens</h1></div><div class="fleet-tools">' +
       (state.wifiKey ? btn('wifi', 'Wi-Fi transfer') : '') +
       btn('screen', 'Add screen') +
+      (may(state,'screens') && state.screens.length ? btn('disconnectPlayers','Revoke all screen access') : '') +
       '</div></div>' +
       ui.screenList(views.screens);
   if (tab === 'Media') {
@@ -1421,6 +1422,27 @@ async function act(action, id, kind) {
             : null,
         })
     );
+  }
+  if (action === 'disconnectPlayers' && may(state,'screens')) {
+    const studioId = state.studio, generation = sessionGeneration;
+    const targets = state.screens.map(({id,name})=>({id,name}));
+    dialog('Revoke all screen access',
+      '<p>Disconnect all paired players for ' + esc(state.business) + '? Each device must pair again. Playlists and media will stay in Studio.</p><ul>' +
+      targets.map(t=>'<li>'+esc(t.name)+'</li>').join('') +
+      '</ul><button class="danger" id="disconnectPlayers">Disconnect all players</button>');
+    $('#disconnectPlayers').onclick = async e => {
+      e.currentTarget.disabled = true;
+      let count = 0;
+      try {
+        for (const target of targets) {
+          if (generation !== sessionGeneration || studioId !== state?.studio || !state.screens.some(s=>s.id===target.id)) throw Error('Studio or screens changed.');
+          await save({action:'rotate', id:target.id});
+          count++;
+        }
+        notice('Revoked access for ' + count + ' screens.');
+      } catch (err) { notice('Confirmed '+count+' of '+targets.length+' revocations. '+err.message); }
+    };
+    return;
   }
   if (action === 'pair') {
     const d = await api('pair', { id }),
