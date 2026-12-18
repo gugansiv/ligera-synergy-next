@@ -106,6 +106,26 @@ const methods = {
   preview: getOnly,
   'weather-preview': getOnly,
 };
+// Share concurrent version checks within a warm instance. No media reads.
+const pendingChecks = new Map();
+function currentTag(path) {
+  if (!pendingChecks.has(path)) {
+    pendingChecks.set(path, head(path).then(meta => meta.etag)
+      .finally(() => pendingChecks.delete(path)));
+  }
+  return pendingChecks.get(path);
+}
+
+async function waitForEdit(path, tag, res) {
+  const start = Date.now();
+  const deadline = Math.min(start + 28000, start - start % 60000 + 60000);
+  while (!res.destroyed && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, Math.min(1500, deadline - Date.now())));
+    if (res.destroyed || await currentTag(path) !== tag) return true;
+  }
+  return false;
+}
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Referrer-Policy', 'no-referrer');
@@ -265,10 +285,18 @@ export default async function handler(req, res) {
     if (route === 'reports') requireAccess(ctx, 'reports');
     const studio = ctx?.studio || playerStudio(route === 'feed' ? req.query.screen : b.screen);
     const path = workspacePath(studio);
-    const state =
+    let state =
       route === 'workspace' && method === 'POST'
         ? await readForUpdate(path)
         : await cachedWorkspace(path);
+    if (route === 'feed' && method === 'GET' && state?.etag &&
+        req.headers['x-watch-workspace'] === state.etag) {
+      device(req, state.data.screens.find(x => x.id === req.query.screen));
+      await authorizePlayerStudio(studio);
+      const edited = await waitForEdit(path, state.etag, res);
+      if (res.destroyed) return;
+      if (edited) state = await cachedWorkspace(path);
+    }
     const data = state?.data || empty();
     if (route === 'workspace' && method === 'GET') {
       // Only the live views need a separate storage read for each display.
@@ -386,6 +414,7 @@ export default async function handler(req, res) {
       const sc = data.screens.find((x) => x.id === req.query.screen);
       device(req, sc);
       await authorizePlayerStudio(studio);
+      if (state?.etag) res.setHeader('X-Workspace-Tag', state.etag);
       if (!(await claim(sc, browserId(req, res), read)))
         return res.json(
           pausedFeed(
