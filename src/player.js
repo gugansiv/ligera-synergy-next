@@ -520,6 +520,7 @@ async function syncLoop(manual = false) {
     !pair ||
     localMode ||
     saving ||
+    onlineFeed?.partial ||
     !onlineFeed ||
     (!manual && Date.now() < retryAt)
   )
@@ -642,6 +643,7 @@ window.addEventListener('online', () => {
   }
 });
 async function poll() {
+  let stage = pair ? 'Playlist' : 'Pairing';
   pollTimer = null;
   let delay = 30000;
   try {
@@ -653,6 +655,7 @@ async function poll() {
         localStorage.setItem('screenPair', JSON.stringify(pair));
       } catch {}
     }
+    stage = 'Playlist';
     const headers = { 'x-screen-key': pair.key };
     if (feedVersion && (!offlinePlaying || localMode)) headers['x-feed-version'] = feedVersion;
     const { data: feed, response } = await requestJSON(
@@ -669,6 +672,7 @@ async function poll() {
       return;
     }
     if (!feed?.revision || !Array.isArray(feed.items)) throw Error('Invalid playlist response.');
+    stage = 'Playback';
     pollFailures = 0;
     unchangedChecks = 0;
     if (checkPause(feed)) return;
@@ -696,7 +700,7 @@ async function poll() {
     if(!localMode){updateWeather(items.length?feed.display?.weather:null,feed.weather);updateExtras(items.length?feed.display?.widgets:null,feed.news);}
     feedVersion = response.headers.get('x-feed-version');
     onlineFeed = feed;
-    offlineButton.hidden = localMode || !items.length;
+    offlineButton.hidden = localMode || feed.partial || !items.length;
     void syncLoop();
     void report();
   } catch (error) {
@@ -713,7 +717,13 @@ async function poll() {
       await applySaved(saved).catch(() => {
         feedback.textContent = 'Could not open saved media.';
       });
-    else if (!items.length) message('Studio unavailable. Reconnecting…');
+    else if (!items.length) {
+      const reason = error.message === 'Playlist media temporarily unavailable.'
+        ? 'Playlist media unavailable'
+        : stage + (error.status ? ' request failed (' + error.status + ')' :
+          navigator.onLine === false ? ' offline' : ' unavailable');
+      message(reason + '. Retrying in ' + Math.round(delay / 1000) + 's…');
+    }
   } finally {
     if (!stopped) pollTimer = setTimeout(poll, delay + (delay >= 30000 ? Math.floor(Math.random() * 2000) : 0));
   }
