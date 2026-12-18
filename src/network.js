@@ -8,6 +8,7 @@ export async function requestJSON(url, options = {}, timeout = 20000) {
     if (!response.ok) {
       throw Object.assign(new Error(data?.error || 'Request failed. Please try again.'), {
         status: response.status,
+        workspaceTag: response.status === 503 ? response.headers?.get?.('x-workspace-tag') : null,
       });
     }
     if (response.status !== 204 && data === null)
