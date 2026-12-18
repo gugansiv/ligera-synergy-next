@@ -1,3 +1,4 @@
+import {reserve, reserveUpload, readCost} from '../lib/r2-budget.js';
 import { cachedWorkspace } from '../lib/workspace-cache.js';
 import { browserId, claim } from '../lib/player-seat.js';
 import { publicScreen, applyCommand, pausedFeed } from '../lib/screens.js';
@@ -56,6 +57,10 @@ async function mediaURL(pathname) {
     delegation = await issueSignedToken({ operations: ['get'], validUntil: Date.now() + 3600000 });
   return (await presignUrl(delegation, { operation: 'get', access: 'private', pathname }))
     .presignedUrl;
+}
+async function previewURL(asset){
+  if(asset.storage==='r2')await reserve('b',readCost(asset));
+  return assetURL(asset);
 }
 async function assetURL(asset) {
   if (asset.storage==='r2') {
@@ -208,6 +213,7 @@ export default async function handler(req, res) {
             !Number.isSafeInteger(b.size)||b.size<1||b.size>MAX_MEDIA) fail('Invalid media upload.');
         if (!r2WriteEnabled()) return res.json({provider:'blob'});
         if (!r2Config()) fail('Cloudflare R2 media storage is unavailable.',503);
+        await reserveUpload(b.size);
         return res.json({provider:'r2',uploadUrl:r2URL('PUT',b.pathname,b.mime,b.size)});
       }
       if (r2WriteEnabled()) fail('Refresh Studio to upload using Cloudflare R2 storage.',409);
@@ -301,6 +307,7 @@ export default async function handler(req, res) {
         if (b.storage!==undefined && b.storage!=='r2') fail('Invalid storage provider.');
         if (r2WriteEnabled()&&b.storage!=='r2') fail('New media must use Cloudflare R2 storage.',409);
         if (b.storage==='r2'&&!r2Config()) fail('Cloudflare R2 media storage is unavailable.',503);
+        if(b.storage==='r2')await reserve('b');
         uploadedMedia = b.storage==='r2' ? await r2Head(b.path,b.mime) : await head(b.path, {
           token: studio === home ? publicMediaToken() : process.env.BLOB_READ_WRITE_TOKEN,
         });
@@ -332,7 +339,7 @@ export default async function handler(req, res) {
       return res.json(
         asset.mime === 'text/plain'
           ? { text: asset.text }
-          : { url: await assetURL(asset) }
+          : { url: await previewURL(asset) }
       );
     }
     if (route === 'played' && method === 'POST') {
@@ -437,7 +444,13 @@ export default async function handler(req, res) {
       const version = revision + '.' + period + '.' + (broadcast?.id || '-') + ((display.weather||display.widgets?.news)?'.w'+Math.floor(Date.now()/900000):'');
       res.setHeader('X-Feed-Version', version);
       if (req.headers['x-feed-version'] === version) return res.status(204).end();
+      let readsPaused=false;
+      const estimated=sources.filter(a=>a.storage==='r2').reduce((n,a)=>n+readCost(a),0);
+      if(estimated){
+        try{await reserve('b',estimated);}catch(e){if(e.status!==429)throw e;readsPaused=true;}
+      }
       const resolved = await mapLimited([...ids], async (id) => {
+        if(readsPaused&&byId.get(id).storage==='r2')return null;
         try { return [id, await describe(id)]; }
         catch (error) {
           if (byId.get(id)?.mime === 'text/plain') throw error;
