@@ -303,10 +303,15 @@ export default async function handler(req, res) {
       const summary = req.query.summary === '1';
       const screens = summary
         ? data.screens
-        : await mapLimited(data.screens, async (sc) => ({
-            ...sc,
-            lastSeen: (await read('status/' + sc.id + '.json'))?.data.time || null,
-          }));
+        : await mapLimited(data.screens, async (sc) => {
+            const heartbeat = (await read('status/' + sc.id + '.json'))?.data;
+            const current = heartbeat?.version === sc.pairVersion;
+            return {
+              ...sc,
+              lastSeen: current ? heartbeat?.time || null : null,
+              pairingRevoked: !current && sc.pairVersion > 1,
+            };
+          });
       return res.json({
         ...data,
         mediaStorage: r2WriteEnabled() ? 'r2' : 'blob',
@@ -414,6 +419,7 @@ export default async function handler(req, res) {
       const sc = data.screens.find((x) => x.id === req.query.screen);
       device(req, sc);
       await authorizePlayerStudio(studio);
+      if (req.headers['x-check-pairing'] === '1') return res.status(204).end();
       if (state?.etag) res.setHeader('X-Workspace-Tag', state.etag);
       if (!(await claim(sc, browserId(req, res), read)))
         return res.json(
