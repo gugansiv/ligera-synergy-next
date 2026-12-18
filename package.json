@@ -7,7 +7,8 @@
     "build": "vite build",
     "check": "npm test && npm run build && node scripts/check-build.js",
     "db:init": "node scripts/migrate-db.mjs",
-    "db:prune": "node scripts/prune.mjs"
+    "db:prune": "node scripts/prune.mjs",
+    "prebuild": "node scripts/r2-smoke.mjs"
   },
   "keywords": [],
   "author": "",
