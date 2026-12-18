@@ -434,25 +434,35 @@ function draw(dashboard) {
       status.textContent=studios.length?'Select the business to copy.':'No businesses available.';
     }).catch(e=>status.textContent=e.message);
     const restore=document.createElement('div');
-    restore.innerHTML='<label>Restore originals by exact filename <input type="file" multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/webm"></label> <button type="button" disabled>Restore selected files</button>';
+    restore.innerHTML='<label>Restore originals or Bon-Appetit-24-Posters.zip <input type="file" multiple accept=".zip,application/zip,image/png,image/jpeg,image/webp,video/mp4,video/webm"></label> <button type="button" disabled>Restore selected files</button>';
     panel.querySelector('section').append(restore);
     const picker=restore.querySelector('input'),run=restore.querySelector('button');
     picker.onchange=()=>{run.disabled=!picker.files.length||start.disabled;};
     select.addEventListener('change',()=>{picker.value='';run.disabled=true;});
     run.onclick=async()=>{
       if(start.disabled||!select.value)return;
-      const studio=select.value,files=Array.from(picker.files);
+      const studio=select.value;let files=Array.from(picker.files);
       run.disabled=start.disabled=select.disabled=picker.disabled=true;
       issues.replaceChildren();
       let count=0;
       try{
+        if(files.some(f=>/\.zip$/i.test(f.name))){
+          const archive=files[0];
+          if(files.length!==1||archive.size!==57015490)throw Error('Select only the original Bon-Appetit-24-Posters.zip or extract it and select the PNGs.');
+          status.textContent='Verifying recovery archive…';
+          const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await archive.arrayBuffer())),x=>x.toString(16).padStart(2,'0')).join('');
+          if(digest!=='b6d23786869da28085168b6b2aaea06b846f38a1392f4ab1a73e064c6fed02b4')throw Error('This archive differs from the recovery ZIP. Extract it and select the PNGs.');
+          const entries=[[75,2495710,"Bon Appetit Café Breakfasts in Aylesbury.png"],[2495778,4687573,"Bon Appetit Café Cold Drinks Menu.png"],[4687638,7042688,"Bon Appetit Café Desserts Menu.png"],[7042760,9474354,"Bon Appetit Café Lunch Favourites (1).png"],[9474424,11917140,"Bon Appetit Café Set Breakfasts (1).png"],[11917206,14345077,"Bon Appetit Café Toast Menu (1).png"],[14345144,16797973,"Bon Appetit Café burger menu (1).png"],[16798040,19024963,"Bon Appetit Café hot drinks menu.png"],[19025035,21583722,"Bon Appetit Café lunch favourites (2).png"],[21583788,24044883,"Bon Appetit Café salad menu (1).png"],[24044959,26509108,"Bon Appetit Café set breakfast poster (1).png"],[26509179,29027899,"Bon Appetit Café toasted panini menu.png"],[29027973,31196069,"Chicken Curry Poster with Drink Included.png"],[31196143,33496836,"Chilli Con Carne Poster With Drink Offer.png"],[33496902,35925051,"Classic British Lunch Favourites.png"],[35925117,38415614,"Jacket Potato Café Specials (1).png"],[38415683,40633200,"Lasagne special with drink included.png"],[40633267,42831044,"Little Appetites Kids Meal Poster.png"],[42831113,45187039,"Little Appetites Kids’ Café Menu.png"],[45187112,47402479,"Little Appetites children’s meal menu.png"],[47402546,49837778,"Sandwiches & Rolls Café Menu (1).png"],[49837856,52037049,"Shepherd’s Pie special with drink included.png"],[52037122,54369584,"Sunday Roast Poster with Drink Included.png"],[54369656,57013401,"Turkish Breakfast at Bon Appetit Café.png"]];
+          files=entries.map(([start,end,name])=>new File([archive.slice(start,end)],name,{type:'image/png'}));
+        }
         const {assets}=await call({action:'list',studio});
+        if(!assets.length)throw Error('No media in this business. Select the business that owns the files.');
         for(const file of files){
           if(!run.isConnected)return;
           status.textContent='Restoring '+file.name+' · '+count+' verified';
           try{
             const matches=assets.filter(a=>a.name.normalize('NFC')===file.name.normalize('NFC')&&a.mime===file.type&&a.storage==='blob');
-            if(matches.length!==1)throw Error('No unique pending match');
+            if(matches.length!==1)throw Error(matches.length?'Multiple matching entries':assets.some(a=>a.storage==='r2'&&a.name.normalize('NFC')===file.name.normalize('NFC'))?'Already in R2':'No matching file in the selected business');
             const a=matches[0],args={studio,id:a.id,size:file.size};
             const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),x=>x.toString(16).padStart(2,'0')).join('');
             const target=await call({...args,action:'prepare'});
