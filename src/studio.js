@@ -433,6 +433,40 @@ function draw(dashboard) {
       start.disabled=!studios.length;
       status.textContent=studios.length?'Select the business to copy.':'No businesses available.';
     }).catch(e=>status.textContent=e.message);
+    const restore=document.createElement('div');
+    restore.innerHTML='<label>Restore originals by exact filename <input type="file" multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/webm"></label> <button type="button" disabled>Restore selected files</button>';
+    panel.querySelector('section').append(restore);
+    const picker=restore.querySelector('input'),run=restore.querySelector('button');
+    picker.onchange=()=>{run.disabled=!picker.files.length||start.disabled;};
+    select.addEventListener('change',()=>{picker.value='';run.disabled=true;});
+    run.onclick=async()=>{
+      if(start.disabled||!select.value)return;
+      const studio=select.value,files=Array.from(picker.files);
+      run.disabled=start.disabled=select.disabled=picker.disabled=true;
+      issues.replaceChildren();
+      let count=0;
+      try{
+        const {assets}=await call({action:'list',studio});
+        for(const file of files){
+          if(!run.isConnected)return;
+          status.textContent='Restoring '+file.name+' · '+count+' verified';
+          try{
+            const matches=assets.filter(a=>a.name.normalize('NFC')===file.name.normalize('NFC')&&a.mime===file.type&&a.storage==='blob');
+            if(matches.length!==1)throw Error('No unique pending match');
+            const a=matches[0],args={studio,id:a.id,size:file.size};
+            const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),x=>x.toString(16).padStart(2,'0')).join('');
+            const target=await call({...args,action:'prepare'});
+            const res=await fetch(target.uploadUrl,{method:'PUT',body:file,credentials:'omit',redirect:'error',headers:{'Content-Type':file.type,'If-None-Match':'*'}});
+            if(!res.ok&&res.status!==412)throw Error('Upload failed '+res.status);
+            const result=await call({...args,action:'commit',sha256});
+            if(!result.migrated)throw Error('No confirmation');
+            count++;
+          }catch(e){const li=document.createElement('li');li.textContent=file.name+' — '+e.message;issues.append(li);}
+        }
+        status.textContent=count+' verified · '+(files.length-count)+' skipped or failed';
+      }catch(e){status.textContent=e.message;}
+      finally{start.disabled=select.disabled=picker.disabled=false;picker.value='';}
+    };
     start.onclick=async()=>{
       const studio=select.value;
       start.disabled=select.disabled=true;
