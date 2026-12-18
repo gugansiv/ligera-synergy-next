@@ -93,7 +93,7 @@ async function api(path, post, studio = sessionStorage.getItem('selectedStudio')
         },
         ...(post ? { body: JSON.stringify(post) } : {}),
       },
-      post ? 60000 : 30000
+      post?.action === 'copyOne' ? 150000 : post ? 60000 : 30000
     );
     if (generation !== sessionGeneration) throw Error('Session changed. Please refresh.');
     return data;
@@ -279,6 +279,7 @@ function icon(name) {
     {
       'Hosting & usage': 'Reports',
       'Infrastructure': 'Reports',
+      'Media migration': 'Media',
       'Campaign planner': 'Playlists',
       Dashboard: 'Overview',
       Contacts: 'Accounts',
@@ -344,7 +345,7 @@ function draw(dashboard) {
   stopThumbnails?.();
   stopThumbnails = null;
   const ui = workspaceViews({ state, esc, btn, more, seen, listName, currentList });
-  const platformTabs = ['Dashboard', 'Businesses', 'Contacts', 'Activity', 'Hosting & usage', 'Infrastructure'];
+  const platformTabs = ['Dashboard', 'Businesses', 'Contacts', 'Activity', 'Hosting & usage', 'Infrastructure', 'Media migration'];
   const sectionNames = {
     Dashboard: 'CRM dashboard',
     Businesses: 'Businesses',
@@ -421,6 +422,42 @@ function draw(dashboard) {
         '<p role="status">Unable to load display status.</p>' + btn('refresh', 'Try again');
       notice(error.message);
     });
+    return;
+  }
+  if (state.global && tab === 'Media migration') {
+    panel.innerHTML='<section class="card"><h2>Media migration</h2><p>Copy Vercel Blob files to Cloudflare R2. Each verified copy replaces its playback link. Originals stay in Blob. Keep this page open until the transfer finishes.</p><label>Business <select id="copyStudio"></select></label> <button type="button" id="copyR2" disabled>Copy to R2</button><p role="status" id="copyProgress">Loading businesses…</p><ul id="copyIssues"></ul></section>';
+    const select=panel.querySelector('#copyStudio'),start=panel.querySelector('#copyR2'),status=panel.querySelector('#copyProgress'),issues=panel.querySelector('#copyIssues');
+    const call=body=>api('media-migration',body,'');
+    call({action:'studios'}).then(({studios})=>{
+      for(const s of studios)select.add(new Option(s.name,s.id));
+      start.disabled=!studios.length;
+      status.textContent=studios.length?'Select the business to copy.':'No businesses available.';
+    }).catch(e=>status.textContent=e.message);
+    start.onclick=async()=>{
+      const studio=select.value;
+      start.disabled=select.disabled=true;
+      issues.replaceChildren();
+      let copied=0,failed=0;
+      try{
+        status.textContent='Checking media…';
+        const {assets}=await call({action:'list',studio});
+        const pending=assets.filter(a=>a.storage==='blob');
+        for(const a of pending){
+          if(!start.isConnected)return;
+          status.textContent='Checking '+(copied+failed+1)+' of '+pending.length+' · '+a.name;
+          const result=await call({action:'copyOne',studio,id:a.id});
+          if(result.migrated||result.alreadyMigrated)copied++;
+          else {
+            failed++;
+            const li=document.createElement('li');
+            li.textContent=a.name+' — '+(result.blocked||'Unverified');
+            issues.append(li);
+          }
+        }
+        status.textContent=copied+' verified · '+failed+' pending · '+assets.filter(a=>a.storage==='r2').length+' already in R2';
+      }catch(e){status.textContent='Stopped after '+copied+' verified. '+e.message+' You can retry safely.';}
+      finally{start.disabled=select.disabled=false;}
+    };
     return;
   }
   if (state.global && tab === 'Infrastructure') {
