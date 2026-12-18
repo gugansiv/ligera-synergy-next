@@ -5,7 +5,7 @@ if(process.env.VERCEL_ENV!=='preview'||process.env.R2_SMOKE_TEST!=='1')process.e
 const config=r2Config();
 if(!config){console.error('R2 smoke: configuration missing');process.exit(1);}
 const path='media/'+randomUUID()+'.png',mime='image/png';
-const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X12kAAAAASUVORK5CYII=','base64');
+const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4WqcKAAQEAZlT26jFAAAAAElFTkSuQmCC','base64');
 const origin='https://signage.bonappetitcafe.co.uk';
 let created=false,step='preflight',failure;
 try{
