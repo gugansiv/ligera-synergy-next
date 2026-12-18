@@ -608,7 +608,7 @@ function resetPlayback() {
   checkedRevision = null;
   retryAt = 0;
   // Stop playback before any fallible persistence or cache operations.
-  feedVersion = onlineFeed = batch = null;
+  workspaceTag = feedVersion = onlineFeed = batch = null;
   items = [];
   adverts = [];
   pending = [];
@@ -633,7 +633,7 @@ function revokePairing() {
   void clearOffline().catch(() => {});
 }
 
-let pollFailures = 0,
+let workspaceTag = null, pollFailures = 0,
   pollTimer,
   unchangedChecks = 0;
 window.addEventListener('online', () => {
@@ -657,16 +657,19 @@ async function poll() {
     }
     stage = 'Playlist';
     const headers = { 'x-screen-key': pair.key };
-    if (feedVersion && (!offlinePlaying || localMode)) headers['x-feed-version'] = feedVersion;
+    if (workspaceTag) headers['x-watch-workspace'] = workspaceTag;
+    if (feedVersion && !paused && (!offlinePlaying || localMode)) headers['x-feed-version'] = feedVersion;
     const { data: feed, response } = await requestJSON(
       '/api/feed?screen=' + encodeURIComponent(pair.id),
-      { headers, cache: 'no-store' }
+      { headers, cache: 'no-store' }, workspaceTag ? 45000 : 20000
     );
     if (!pair) return;
+    workspaceTag = response.headers.get('x-workspace-tag');
+    if (workspaceTag) delay = 500;
     if (response.status === 204 && onlineFeed && (!offlinePlaying || localMode)) {
       pollFailures = 0;
       unchangedChecks = Math.min(3, unchangedChecks + 1);
-      delay = unchangedChecks >= 3 ? 60000 : 30000;
+      if (!workspaceTag) delay = unchangedChecks >= 3 ? 60000 : 30000;
       void syncLoop();
       void report();
       return;
@@ -709,8 +712,9 @@ async function poll() {
       delay = 1000;
       return;
     }
+    workspaceTag = error.message === 'Playlist media temporarily unavailable.' ? error.workspaceTag : null;
     unchangedChecks = 0;
-    delay = Math.min(300000, 30000 * 2 ** Math.min(4, pollFailures++));
+    delay = workspaceTag ? 1000 : Math.min(300000, 30000 * 2 ** Math.min(4, pollFailures++));
     if (paused) return;
     const saved = pair && loadOffline(pair.id);
     if (saved && !offlinePlaying && (await canPlay(saved)) && !localMode)
@@ -722,7 +726,7 @@ async function poll() {
         ? 'Playlist media unavailable'
         : stage + (error.status ? ' request failed (' + error.status + ')' :
           navigator.onLine === false ? ' offline' : ' unavailable');
-      message(reason + '. Retrying in ' + Math.round(delay / 1000) + 's…');
+      message(workspaceTag ? reason + '. Watching for changes…' : reason + '. Retrying in ' + Math.round(delay / 1000) + 's…');
     }
   } finally {
     if (!stopped) pollTimer = setTimeout(poll, delay + (delay >= 30000 ? Math.floor(Math.random() * 2000) : 0));
