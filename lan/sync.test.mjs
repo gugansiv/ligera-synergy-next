@@ -6,7 +6,8 @@ const local = () => ({
   version: 1,
   screens: [{ id: 'screen-1', name: 'Front', version: 2 }],
   playlists: [],
-  assets: []
+  assets: [],
+  schedules: []
 });
 
 test('creates a remote record when no local record exists and baseVersion is zero', () => {
