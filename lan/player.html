@@ -7,7 +7,7 @@
 <title>Ligera Synergy · TV Player</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080d0c;color:#fff;font:16px Arial,sans-serif}
-#stage{position:fixed;inset:0;overflow:hidden;background:#080d0c}
+#stage{position:fixed;inset:0;overflow:hidden;background:#080d0c;transform-origin:center center}
 #stage img,#stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#080d0c}
 #status{position:fixed;left:16px;bottom:16px;z-index:5;background:#101b18dd;border:1px solid #ffffff25;border-radius:8px;padding:8px 12px;font-size:12px;color:#c9d6d1}
 #status:empty{display:none}#controls{position:fixed;right:14px;bottom:14px;z-index:6}
@@ -25,6 +25,19 @@ var stage=document.getElementById('stage'),status=document.getElementById('statu
 var screenId=new URLSearchParams(window.location.search).get('screen');
 var activeFeed=null,pendingFeed=null,activeNode=null,slideTimer=null,revision='',position=0,busy=false;
 function say(text){status.textContent=text;}
+function applyOrientation(orientation){
+ var target=orientation==='portrait'?'portrait':'landscape';
+ var viewport=window.innerHeight>window.innerWidth?'portrait':'landscape';
+ stage.dataset.orientation=target;
+ if(target!==viewport){
+  stage.style.width=window.innerHeight+'px';stage.style.height=window.innerWidth+'px';
+  stage.style.left=((window.innerWidth-window.innerHeight)/2)+'px';stage.style.top=((window.innerHeight-window.innerWidth)/2)+'px';
+  stage.style.right='auto';stage.style.bottom='auto';stage.style.transform='rotate(90deg)';
+ }else{
+  stage.style.width='100%';stage.style.height='100%';stage.style.left='0';stage.style.top='0';
+  stage.style.right='0';stage.style.bottom='0';stage.style.transform='none';
+ }
+}
 function placeholder(text){if(activeNode)return;var p=document.getElementById('placeholder');if(p)p.textContent=text;}
 function prepare(item){
  return new Promise(function(resolve,reject){
@@ -87,7 +100,7 @@ function poll(){
    if(!response.ok)throw new Error('Screen is not registered or has no feed.');
    return response.json();
  }).then(function(fresh){
-   say('CONNECTED · '+(fresh.screen&&fresh.screen.name||'Screen'));
+   applyOrientation(fresh.screen&&fresh.screen.orientation);\n   say('CONNECTED · '+(fresh.screen&&fresh.screen.name||'Screen')+' · '+((fresh.screen&&fresh.screen.orientation)||'landscape').toUpperCase());
    if(!activeFeed){pendingFeed=fresh;advance();return;}
    if(fresh.revision!==revision){
      if(sameAssets(activeFeed,fresh)&&activeFeed.playlist&&fresh.playlist&&activeFeed.playlist.interval===fresh.playlist.interval){
@@ -104,7 +117,7 @@ function poll(){
 }
 document.getElementById('full').onclick=function(){var el=document.documentElement;var request=el.requestFullscreen||el.webkitRequestFullscreen;if(request){try{request.call(el);}catch(e){}}};
 window.addEventListener('keydown',function(e){if(e.key==='f'||e.key==='F'){var el=document.documentElement;var request=el.requestFullscreen||el.webkitRequestFullscreen;if(request)request.call(el);}});
-poll();setInterval(poll,5000);
+window.addEventListener('resize',function(){if(activeFeed)applyOrientation(activeFeed.screen&&activeFeed.screen.orientation);});\npoll();setInterval(poll,5000);
 })();
 </script>
 </body>
