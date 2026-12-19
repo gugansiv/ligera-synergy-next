@@ -69,7 +69,7 @@ function feedFor(screen) {
   const active=state.schedules.find(x=>x.screenId===screen.id && Array.isArray(x.days) && x.days.includes(day) && (()=>{const [sh,sm]=x.start.split(':').map(Number),[eh,em]=x.end.split(':').map(Number);const a=sh*60+sm,b=eh*60+em;return a<=b ? minutes>=a&&minutes<b : minutes>=a||minutes<b;})());
   const playlist=state.playlists.find(p=>p.id===(active?.playlistId||screen.playlistId));
   const assets=(playlist?.assetIds || []).map(id=>state.assets.find(a=>a.id===id)).filter(Boolean);
-  return { screen:{id:screen.id,name:screen.name,orientation:screen.orientation || 'landscape'}, schedule:active||null, playlist:playlist ? {id:playlist.id,name:playlist.name,interval:playlist.interval || 12,loop:playlist.loop !== false} : null, assets:assets.map(a=>({...a,url:'/media/'+encodeURIComponent(a.file)})), revision:state.updatedAt };
+  return { screen:{id:screen.id,name:screen.name,orientation:screen.orientation || 'landscape'}, schedule:active||null, playlist:playlist ? {id:playlist.id,name:playlist.name,interval:playlist.interval || 12,loop:playlist.loop !== false} : null, assets:assets.map(a=>({...a,url:'/media/'+encodeURIComponent(a.file)})), revision:state.updatedAt+':'+(active?.id||'default')+':'+(playlist?.id||'none') };
 }
 async function serveFile(req,res,file,type) {
   try {
