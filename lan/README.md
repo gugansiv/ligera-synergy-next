@@ -19,6 +19,28 @@ powershell -ExecutionPolicy Bypass -File .\lan\start-windows.ps1
 
 The script generates a temporary admin key each time it starts unless you set `LIGERA_LAN_ADMIN_KEY` yourself. Keep the terminal open. Open the printed LAN URL from a phone or laptop on the same Wi-Fi. Enter the admin key, upload media, create a playlist, add screens, and assign playlists.
 
+## Automatic startup after reboot
+
+Windows (run PowerShell as Administrator from the repository root):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\lan\install-autostart.ps1
+```
+
+This registers a SYSTEM startup task, starts the Node server at boot before sign-in, and configures restart-on-failure. Remove only the startup task (preserving media and settings) with:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\lan\uninstall-autostart.ps1
+```
+
+Ubuntu / Linux dedicated server:
+
+```bash
+sudo bash ./lan/install-linux-service.sh
+```
+
+This installs and enables a systemd service with automatic restart at boot. Check it with `sudo systemctl status ligera-synergy-lan`. Remove the service without deleting local media or settings with `sudo bash ./lan/uninstall-linux-service.sh`.
+
 ## TV setup
 
 1. In the LAN dashboard, create a screen.
