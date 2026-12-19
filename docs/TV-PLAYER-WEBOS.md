@@ -16,9 +16,18 @@ This profile targets LG webOS televisions using the LG webOS TV web-application 
 
 The browser URL mode is useful for initial compatibility checks. A dedicated launcher app is a separate packaging and device-installation deliverable; it must not be represented as complete until an installable package has been built and tested on the TV.
 
+## Mandatory orientation for every screen
+
+Every registered screen must have an explicit orientation setting. The screen-creation form must require the owner to choose exactly one:
+
+- **Landscape (16:9)**
+- **Portrait (9:16)**
+
+There is no implicit default and the API rejects missing or invalid orientation values. The selected orientation is stored with the screen, shown in the screen list, included in the player feed and applied by the player. If the TV browser viewport does not match the configured orientation, the player rotates and sizes its playback stage to match the configured output. This setting is per screen, not a single global business setting. Changing orientation later must be an explicit screen configuration update and must not interrupt the currently playing item; apply it at a safe transition boundary.
+
 ## Player requirements
 
-- Full-screen 16:9 and portrait-aware layout.
+- Full-screen landscape (16:9) or portrait (9:16) layout, selected as a mandatory per-screen setting.
 - Remote-control friendly startup and recovery.
 - No dependence on mouse hover.
 - No Android APK or webOS OSE package assumptions.
@@ -67,7 +76,7 @@ Do not assume support for newer JavaScript APIs, Media Source Extensions, servic
 7. Restore Wi-Fi; the player catches up to the latest revision.
 8. Restart the LAN server; the TV reconnects and resumes.
 9. Reboot the TV; verify the supported relaunch workflow.
-10. Test every approved codec on the exact TV model.
+10. Test every approved codec on the exact TV model.\n11. Confirm every screen requires landscape or portrait selection; verify both orientations on the physical TV.\n12. Verify a viewport/orientation mismatch is corrected without blanking or restarting playback.
 
 ## Current implementation status
 
