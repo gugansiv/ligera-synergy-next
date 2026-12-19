@@ -5,7 +5,11 @@
  */
 export const COLLECTIONS = ['screens', 'playlists', 'assets'];
 
-const stable = value => JSON.stringify(value, Object.keys(value || {}).sort());
+const stable = value => {
+  if (Array.isArray(value)) return '[' + value.map(stable).join(',') + ']';
+  if (value && typeof value === 'object') return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + stable(value[key])).join(',') + '}';
+  return JSON.stringify(value);
+};
 
 export function mergeSnapshot(localState, incoming, localOrigin = 'lan') {
   if (!incoming || incoming.protocol !== 1 || !Array.isArray(incoming.changes)) {
