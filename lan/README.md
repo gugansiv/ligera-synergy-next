@@ -32,7 +32,7 @@ The TV URL is local, for example `http://192.168.1.20:8787/player.html?screen=<s
 
 - State is stored in `lan/data/state.json`; media is stored in `lan/data/media/`.
 - Set `LIGERA_LAN_DATA` to move persistent data to a larger SSD.
-- Set a fixed `LIGERA_LAN_ADMIN_KEY` for a persistent key.
+- The Windows launcher stores a persistent administrator key in `lan/data/admin-key.txt`; the boot installer restricts that file to the current administrator, SYSTEM, and Administrators.
 - Keep this service on a trusted private LAN. Do not port-forward it to the public internet.
 - Back up the complete data directory.
 - Uploads are limited to 250 MB each and validated by MIME type.
@@ -42,12 +42,14 @@ The TV URL is local, for example `http://192.168.1.20:8787/player.html?screen=<s
 
 - Vercel remains the existing cloud dashboard and remote service.
 - This LAN runtime is an independent local control plane and media store.
-- The LAN runtime now includes a versioned conflict-safe merge engine (`lan/sync.mjs`). Incoming records are applied only when their `baseVersion` matches the current local version; stale or concurrent edits are returned as conflicts and never overwrite local state.
-- This is the merge protocol foundation, not a live cloud connector. The existing Vercel application still needs a cloud-side adapter, identity mapping, authenticated transport, and media transfer before automatic two-way synchronisation can be enabled. Until then, do not assume changes made in one environment appear in the other.
+- The LAN runtime includes QR player-link generation and time/day-based schedules. Schedules use the server PC's local time zone. TVs refresh their feed and switch when the active schedule changes.
+- The LAN runtime includes a versioned conflict-safe merge engine (`lan/sync.mjs`). Incoming records are applied only when their `baseVersion` matches the current local version; stale or concurrent edits are returned as conflicts and never overwrite local state.
+- Automatic cloud-to-LAN sync is not yet connected. The Vercel application still needs a cloud-side change feed, secure device identity/registration, an outbound LAN-agent sync client, conflict acknowledgements, and media transfer. Until that is built, changes made in the online dashboard do not automatically appear on this LAN server.
+- Uploading through this LAN dashboard writes the media bytes directly to `lan/data/media/` on this PC. It does not use Vercel Blob or Cloudflare R2. The existing online dashboard still uses its configured cloud media provider; do not use its upload control when you require PC-only storage. Remote uploads require a secure private route (such as a VPN) to the LAN server; the server must not be exposed with an unauthenticated public port-forward.
 - The local server must remain powered on for TV playback. A Windows laptop is suitable for development/testing; use a dedicated mini-PC for 24/7 production.
 
 ## Current scope
 
-Included: local media upload, local media serving, screen registration, playlist creation, screen-to-playlist assignment, browser playback, local health status, and persistent local JSON state.
+Included: local media upload and serving, screen registration, QR player links, playlist creation and assignment, day/time schedules, browser playback, local health status, persistent local JSON state, Windows boot startup installer, and startup-task removal script.
 
-Not yet included: cloud account/team authentication, QR pairing, remote monitoring, automatic cloud sync, schedule/calendar rules, video transcoding, and a Windows service installer. Those must be added and tested before treating this as a full production replacement.
+Not yet included: cloud account/team authentication on LAN, secure cloud-to-LAN change feed, automatic cloud sync orchestration, remote media transfer to the PC, remote monitoring, video transcoding, and physical TV/24-7 validation. These remain required before treating this as a complete production replacement.
