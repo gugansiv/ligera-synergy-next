@@ -5,6 +5,7 @@ import { createReadStream } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import QRCode from 'qrcode';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DATA = path.resolve(process.env.LIGERA_LAN_DATA || path.join(ROOT, 'data'));
@@ -12,13 +13,13 @@ const MEDIA = path.join(DATA, 'media');
 const DB = path.join(DATA, 'state.json');
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || '0.0.0.0';
-const ADMIN_KEY = process.env.LIGERA_LAN_ADMIN_KEY || '';
+let ADMIN_KEY = process.env.LIGERA_LAN_ADMIN_KEY || '';
 const MAX_UPLOAD = 250 * 1024 * 1024;
 const MIME = new Set(['image/jpeg','image/png','image/webp','image/gif','video/mp4','video/webm','video/ogg']);
 let state;
 let writeQueue = Promise.resolve();
 
-const initial = () => ({ version: 1, screens: [], playlists: [], assets: [], updatedAt: new Date().toISOString() });
+const initial = () => ({ version: 1, screens: [], playlists: [], assets: [], schedules: [], updatedAt: new Date().toISOString() });
 async function persist() {
   state.updatedAt = new Date().toISOString();
   const tmp = DB + '.tmp';
@@ -32,9 +33,10 @@ function mutate(fn) {
 }
 async function load() {
   await mkdir(MEDIA, { recursive: true });
+  if(!ADMIN_KEY){try{ADMIN_KEY=(await readFile(path.join(DATA,'admin-key.txt'),'utf8')).trim()}catch{}}
   try { state = JSON.parse(await readFile(DB, 'utf8')); }
   catch { state = initial(); await persist(); }
-  for (const key of ['screens','playlists','assets']) if (!Array.isArray(state[key])) state[key] = [];
+  for (const key of ['screens','playlists','assets','schedules']) if (!Array.isArray(state[key])) state[key] = [];
 }
 function json(res, status, data) {
   const body = JSON.stringify(data);
@@ -63,9 +65,11 @@ function cleanName(value) {
   return name || 'asset';
 }
 function feedFor(screen) {
-  const playlist=state.playlists.find(p=>p.id===screen.playlistId);
+  const now=new Date(), day=now.getDay(), minutes=now.getHours()*60+now.getMinutes();
+  const active=state.schedules.find(x=>x.screenId===screen.id && Array.isArray(x.days) && x.days.includes(day) && (()=>{const [sh,sm]=x.start.split(':').map(Number),[eh,em]=x.end.split(':').map(Number);const a=sh*60+sm,b=eh*60+em;return a<=b ? minutes>=a&&minutes<b : minutes>=a||minutes<b;})());
+  const playlist=state.playlists.find(p=>p.id===(active?.playlistId||screen.playlistId));
   const assets=(playlist?.assetIds || []).map(id=>state.assets.find(a=>a.id===id)).filter(Boolean);
-  return { screen:{id:screen.id,name:screen.name,orientation:screen.orientation || 'landscape'}, playlist:playlist ? {id:playlist.id,name:playlist.name,interval:playlist.interval || 12,loop:playlist.loop !== false} : null, assets:assets.map(a=>({...a,url:'/media/'+encodeURIComponent(a.file)})), revision:state.updatedAt };
+  return { screen:{id:screen.id,name:screen.name,orientation:screen.orientation || 'landscape'}, schedule:active||null, playlist:playlist ? {id:playlist.id,name:playlist.name,interval:playlist.interval || 12,loop:playlist.loop !== false} : null, assets:assets.map(a=>({...a,url:'/media/'+encodeURIComponent(a.file)})), revision:state.updatedAt };
 }
 async function serveFile(req,res,file,type) {
   try {
@@ -89,7 +93,7 @@ const server=http.createServer(async (req,res)=>{
     const url=new URL(req.url,'http://localhost');
     if (req.method==='OPTIONS') { res.writeHead(204,{'access-control-allow-methods':'GET,POST,DELETE,OPTIONS','access-control-allow-headers':'Content-Type,Authorization,X-File-Name,X-File-Mime','access-control-max-age':'86400'}); return res.end(); }
     if (url.pathname==='/api/health' && req.method==='GET') return json(res,200,{service:'Ligera Synergy LAN',status:'ok',cloudIndependent:true,updatedAt:state.updatedAt,counts:{screens:state.screens.length,playlists:state.playlists.length,assets:state.assets.length}});
-    if (url.pathname==='/api/state' && req.method==='GET') return json(res,200,{screens:state.screens,playlists:state.playlists,assets:state.assets,updatedAt:state.updatedAt});
+    if (url.pathname==='/api/state' && req.method==='GET') return json(res,200,{screens:state.screens,playlists:state.playlists,assets:state.assets,schedules:state.schedules,updatedAt:state.updatedAt});
     if (url.pathname==='/api/feed' && req.method==='GET') {
       const screen=state.screens.find(s=>s.id===url.searchParams.get('screen'));
       return screen ? json(res,200,feedFor(screen)) : json(res,404,{error:'Screen not found'});
@@ -107,6 +111,14 @@ const server=http.createServer(async (req,res)=>{
       return serveFile(req,res,path.join(ROOT,file),types[file]);
     }
     if (!authorised(req)) return json(res,401,{error:'Admin key required. Set LIGERA_LAN_ADMIN_KEY before starting the server.'});
+    if (req.method==='POST' && url.pathname.startsWith('/api/screens/') && url.pathname.endsWith('/qr')) {
+      const id=url.pathname.split('/')[3], screen=state.screens.find(x=>x.id===id);
+      if(!screen) return json(res,404,{error:'Screen not found'});
+      const host=req.headers.host||('localhost:'+PORT), protocol=(req.headers['x-forwarded-proto']==='https'?'https':'http');
+      const playerUrl=protocol+'://'+host+'/player.html?screen='+encodeURIComponent(screen.id);
+      const dataUrl=await QRCode.toDataURL(playerUrl,{errorCorrectionLevel:'M',margin:2,width:320});
+      return json(res,200,{playerUrl,qrDataUrl:dataUrl});
+    }
     if (req.method==='POST' && url.pathname==='/api/screens') {
       const b=await readJson(req); if (!String(b.name||'').trim()) return json(res,400,{error:'Screen name is required'});
       const item={id:randomUUID(),name:String(b.name).trim().slice(0,80),orientation:b.orientation==='portrait'?'portrait':'landscape',playlistId:null,createdAt:new Date().toISOString()};
@@ -117,6 +129,17 @@ const server=http.createServer(async (req,res)=>{
       const ids=Array.isArray(b.assetIds)?b.assetIds.filter(id=>state.assets.some(a=>a.id===id)):[];
       const item={id:randomUUID(),name:String(b.name).trim().slice(0,80),assetIds:ids,interval:Math.max(5,Math.min(600,Number(b.interval)||12)),loop:true,createdAt:new Date().toISOString()};
       await mutate(()=>state.playlists.push(item)); return json(res,201,item);
+    }
+    if (req.method==='POST' && url.pathname==='/api/schedules') {
+      const b=await readJson(req),screen=state.screens.find(x=>x.id===b.screenId),playlist=state.playlists.find(x=>x.id===b.playlistId);
+      if(!screen||!playlist) return json(res,404,{error:'Screen or playlist not found'});
+      const time=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
+      if(!time.test(b.start)||!time.test(b.end)||!Array.isArray(b.days)||!b.days.length||b.days.some(d=>!Number.isInteger(d)||d<0||d>6)) return json(res,400,{error:'Choose valid days and 24-hour start/end times'});
+      const item={id:randomUUID(),screenId:screen.id,playlistId:playlist.id,days:[...new Set(b.days)],start:b.start,end:b.end,createdAt:new Date().toISOString()};
+      await mutate(()=>state.schedules.push(item)); return json(res,201,item);
+    }
+    if (req.method==='DELETE' && url.pathname.startsWith('/api/schedules/')) {
+      const id=url.pathname.split('/').pop(); await mutate(()=>{state.schedules=state.schedules.filter(x=>x.id!==id)}); return json(res,200,{ok:true});
     }
     if (req.method==='POST' && url.pathname==='/api/assign') {
       const b=await readJson(req), screen=state.screens.find(s=>s.id===b.screenId), playlist=state.playlists.find(p=>p.id===b.playlistId);
@@ -144,6 +167,6 @@ server.listen(PORT,HOST,()=>{
   console.log('Admin:  http://localhost:'+PORT+'/');
   console.log('Player: http://localhost:'+PORT+'/player.html?screen=SCREEN_ID');
   console.log('Data:   '+DATA);
-  console.log('Admin key: '+(ADMIN_KEY?'configured':'NOT CONFIGURED — set LIGERA_LAN_ADMIN_KEY'));
+  console.log('Admin key: '+(ADMIN_KEY?'configured':'read from '+path.join(DATA,'admin-key.txt')+' when present'));
   for (const [name,info] of Object.entries(os.networkInterfaces())) for (const item of info||[]) if(item.family==='IPv4'&&!item.internal) console.log('LAN:    http://'+item.address+':'+PORT+'/');
 });
