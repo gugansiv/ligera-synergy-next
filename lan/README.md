@@ -42,7 +42,8 @@ The TV URL is local, for example `http://192.168.1.20:8787/player.html?screen=<s
 
 - Vercel remains the existing cloud dashboard and remote service.
 - This LAN runtime is an independent local control plane and media store.
-- There is no automatic cloud-to-LAN synchronisation in this first implementation. Import/export and conflict-safe sync are a separate phase; do not assume changes made in one environment appear in the other.
+- The LAN runtime now includes a versioned conflict-safe merge engine (`lan/sync.mjs`). Incoming records are applied only when their `baseVersion` matches the current local version; stale or concurrent edits are returned as conflicts and never overwrite local state.
+- This is the merge protocol foundation, not a live cloud connector. The existing Vercel application still needs a cloud-side adapter, identity mapping, authenticated transport, and media transfer before automatic two-way synchronisation can be enabled. Until then, do not assume changes made in one environment appear in the other.
 - The local server must remain powered on for TV playback. A Windows laptop is suitable for development/testing; use a dedicated mini-PC for 24/7 production.
 
 ## Current scope
