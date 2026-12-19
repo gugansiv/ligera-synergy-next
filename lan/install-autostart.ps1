@@ -25,5 +25,7 @@ Write-Host ''
 Write-Host 'Ligera Synergy LAN server is installed for automatic startup.' -ForegroundColor Green
 Write-Host 'It will start at Windows boot, before a user signs in.'
 Write-Host "Admin key saved at: $KeyFile"
+Write-Host 'Admin key (store securely):' -ForegroundColor Yellow
+Get-Content $KeyFile
 Write-Host 'Open http://localhost:8787/ from this PC to manage signage.'
 Write-Host 'Keep the PC awake and connected to the same LAN as the TVs.'
