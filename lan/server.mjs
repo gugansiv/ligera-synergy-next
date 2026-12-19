@@ -47,7 +47,7 @@ function safeEqual(a,b) {
 }
 function authorised(req) {
   if (!ADMIN_KEY) return false;
-  return safeEqual((req.headers.authorization || '').replace(/^Bearer\\s+/i,''), ADMIN_KEY);
+  return safeEqual((req.headers.authorization || '').replace(/^Bearer\s+/i,''), ADMIN_KEY);
 }
 async function body(req, limit = 1024*1024) {
   const chunks=[]; let size=0;
@@ -72,7 +72,7 @@ async function serveFile(req,res,file,type) {
     const s=await stat(file), size=s.size, range=req.headers.range;
     const common={'content-type':type,'accept-ranges':'bytes','cache-control':type.startsWith('video/')?'public,max-age=31536000,immutable':'public,max-age=3600','x-content-type-options':'nosniff'};
     if (range && type.startsWith('video/')) {
-      const match=/^bytes=(\\d*)-(\\d*)$/.exec(range);
+      const match=/^bytes=(\d*)-(\d*)$/.exec(range);
       if (!match) { res.writeHead(416,{'content-range':'bytes */'+size}); return res.end(); }
       const start=match[1]?Number(match[1]):Math.max(0,size-Number(match[2]));
       const end=match[2]&&match[1]?Math.min(size-1,Number(match[2])):size-1;
@@ -140,7 +140,7 @@ const server=http.createServer(async (req,res)=>{
 });
 await load();
 server.listen(PORT,HOST,()=>{
-  console.log('\\nLigera Synergy LAN server ready');
+  console.log('\nLigera Synergy LAN server ready');
   console.log('Admin:  http://localhost:'+PORT+'/');
   console.log('Player: http://localhost:'+PORT+'/player.html?screen=SCREEN_ID');
   console.log('Data:   '+DATA);
