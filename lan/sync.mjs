@@ -3,7 +3,7 @@
  * A remote update is applied only when it is based on the exact local version.
  * Divergent edits are returned as conflicts and never overwrite local state.
  */
-export const COLLECTIONS = ['screens', 'playlists', 'assets'];
+export const COLLECTIONS = ['screens', 'playlists', 'assets', 'schedules'];
 
 const stable = value => {
   if (Array.isArray(value)) return '[' + value.map(stable).join(',') + ']';
