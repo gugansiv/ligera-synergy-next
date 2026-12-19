@@ -14,7 +14,7 @@ const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || '0.0.0.0';
 const ADMIN_KEY = process.env.LIGERA_LAN_ADMIN_KEY || '';
 const MAX_UPLOAD = 250 * 1024 * 1024;
-const MIME = new Set(['image/jpeg','image/png','image/webp','image/gif','image/svg+xml','video/mp4','video/webm','video/ogg']);
+const MIME = new Set(['image/jpeg','image/png','image/webp','image/gif','video/mp4','video/webm','video/ogg']);
 let state;
 let writeQueue = Promise.resolve();
 
@@ -38,7 +38,7 @@ async function load() {
 }
 function json(res, status, data) {
   const body = JSON.stringify(data);
-  res.writeHead(status, { 'content-type':'application/json; charset=utf-8', 'content-length':Buffer.byteLength(body), 'cache-control':'no-store', 'x-content-type-options':'nosniff', 'access-control-allow-origin':'same-origin' });
+  res.writeHead(status, { 'content-type':'application/json; charset=utf-8', 'content-length':Buffer.byteLength(body), 'cache-control':'no-store', 'x-content-type-options':'nosniff' });
   res.end(body);
 }
 function safeEqual(a,b) {
@@ -47,7 +47,7 @@ function safeEqual(a,b) {
 }
 function authorised(req) {
   if (!ADMIN_KEY) return false;
-  return safeEqual((req.headers.authorization || '').replace(/^Bearer\s+/i,''), ADMIN_KEY);
+  return safeEqual((req.headers.authorization || '').replace(/^Bearer\\s+/i,''), ADMIN_KEY);
 }
 async function body(req, limit = 1024*1024) {
   const chunks=[]; let size=0;
@@ -67,9 +67,22 @@ function feedFor(screen) {
   const assets=(playlist?.assetIds || []).map(id=>state.assets.find(a=>a.id===id)).filter(Boolean);
   return { screen:{id:screen.id,name:screen.name,orientation:screen.orientation || 'landscape'}, playlist:playlist ? {id:playlist.id,name:playlist.name,interval:playlist.interval || 12,loop:playlist.loop !== false} : null, assets:assets.map(a=>({...a,url:'/media/'+encodeURIComponent(a.file)})), revision:state.updatedAt };
 }
-async function serveFile(res, file, type) {
-  try { const s=await stat(file); res.writeHead(200,{'content-type':type,'content-length':s.size,'cache-control':type.startsWith('video/')?'public,max-age=31536000,immutable':'public,max-age=3600','x-content-type-options':'nosniff'}); createReadStream(file).pipe(res); }
-  catch { json(res,404,{error:'Not found'}); }
+async function serveFile(req,res,file,type) {
+  try {
+    const s=await stat(file), size=s.size, range=req.headers.range;
+    const common={'content-type':type,'accept-ranges':'bytes','cache-control':type.startsWith('video/')?'public,max-age=31536000,immutable':'public,max-age=3600','x-content-type-options':'nosniff'};
+    if (range && type.startsWith('video/')) {
+      const match=/^bytes=(\\d*)-(\\d*)$/.exec(range);
+      if (!match) { res.writeHead(416,{'content-range':'bytes */'+size}); return res.end(); }
+      const start=match[1]?Number(match[1]):Math.max(0,size-Number(match[2]));
+      const end=match[2]&&match[1]?Math.min(size-1,Number(match[2])):size-1;
+      if (start>end || start>=size) { res.writeHead(416,{'content-range':'bytes */'+size}); return res.end(); }
+      res.writeHead(206,{...common,'content-length':end-start+1,'content-range':'bytes '+start+'-'+end+'/'+size});
+      return createReadStream(file,{start,end}).pipe(res);
+    }
+    res.writeHead(200,{...common,'content-length':size});
+    createReadStream(file).pipe(res);
+  } catch { json(res,404,{error:'Not found'}); }
 }
 const server=http.createServer(async (req,res)=>{
   try {
@@ -85,13 +98,13 @@ const server=http.createServer(async (req,res)=>{
       const file=path.basename(decodeURIComponent(url.pathname.slice(7)));
       const asset=state.assets.find(a=>a.file===file);
       if (!asset) return json(res,404,{error:'Media not found'});
-      return serveFile(res,path.join(MEDIA,file),asset.mime);
+      return serveFile(req,res,path.join(MEDIA,file),asset.mime);
     }
     if (!url.pathname.startsWith('/api/')) {
       const file=url.pathname==='/'? 'admin.html' : path.basename(decodeURIComponent(url.pathname));
       if (!['admin.html','player.html','lan.css'].includes(file)) return json(res,404,{error:'Not found'});
       const types={'admin.html':'text/html; charset=utf-8','player.html':'text/html; charset=utf-8','lan.css':'text/css; charset=utf-8'};
-      return serveFile(res,path.join(ROOT,file),types[file]);
+      return serveFile(req,res,path.join(ROOT,file),types[file]);
     }
     if (!authorised(req)) return json(res,401,{error:'Admin key required. Set LIGERA_LAN_ADMIN_KEY before starting the server.'});
     if (req.method==='POST' && url.pathname==='/api/screens') {
@@ -127,7 +140,7 @@ const server=http.createServer(async (req,res)=>{
 });
 await load();
 server.listen(PORT,HOST,()=>{
-  console.log('\nLigera Synergy LAN server ready');
+  console.log('\\nLigera Synergy LAN server ready');
   console.log('Admin:  http://localhost:'+PORT+'/');
   console.log('Player: http://localhost:'+PORT+'/player.html?screen=SCREEN_ID');
   console.log('Data:   '+DATA);
