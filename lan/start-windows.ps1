@@ -2,9 +2,7 @@ $ErrorActionPreference = 'Stop'
 $env:HOST = '0.0.0.0'
 $env:PORT = '8787'
 if (-not $env:LIGERA_LAN_ADMIN_KEY) {
-  $bytes = New-Object byte[] 24
-  [System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
-  $env:LIGERA_LAN_ADMIN_KEY = [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+','-').Replace('/','_')
+  $env:LIGERA_LAN_ADMIN_KEY = [System.Guid]::NewGuid().ToString('N') + [System.Guid]::NewGuid().ToString('N')
 }
 Write-Host ''
 Write-Host 'Ligera Synergy LAN Signage' -ForegroundColor Cyan
