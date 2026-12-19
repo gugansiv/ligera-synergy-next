@@ -121,7 +121,8 @@ const server=http.createServer(async (req,res)=>{
     }
     if (req.method==='POST' && url.pathname==='/api/screens') {
       const b=await readJson(req); if (!String(b.name||'').trim()) return json(res,400,{error:'Screen name is required'});
-      const item={id:randomUUID(),name:String(b.name).trim().slice(0,80),orientation:b.orientation==='portrait'?'portrait':'landscape',playlistId:null,createdAt:new Date().toISOString()};
+      if (!['landscape','portrait'].includes(b.orientation)) return json(res,400,{error:'Screen orientation is mandatory. Choose landscape or portrait.'});
+      const item={id:randomUUID(),name:String(b.name).trim().slice(0,80),orientation:b.orientation,playlistId:null,createdAt:new Date().toISOString()};
       await mutate(()=>state.screens.push(item)); return json(res,201,item);
     }
     if (req.method==='POST' && url.pathname==='/api/playlists') {
