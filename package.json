@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Original multi-screen café signage studio",
   "scripts": {
-    "test": "node --test test/*.test.js",
+    "test": "node --test test/*.test.js lan/*.test.mjs",
     "build": "vite build",
     "check": "npm test && npm run build && node scripts/check-build.js",
     "db:init": "node scripts/migrate-db.mjs",
