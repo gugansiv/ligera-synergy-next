@@ -5,7 +5,11 @@ $DataDir = Join-Path $PSScriptRoot 'data'
 New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
 $KeyFile = Join-Path $DataDir 'admin-key.txt'
 if (-not (Test-Path $KeyFile)) {
-  $Key = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant()
+  $Bytes = New-Object byte[] 32
+  $Rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+  $Rng.GetBytes($Bytes)
+  $Rng.Dispose()
+  $Key = [BitConverter]::ToString($Bytes).Replace('-', '').ToLowerInvariant()
   Set-Content -Path $KeyFile -Value $Key -NoNewline -Encoding ascii
 }
 Write-Host ''
