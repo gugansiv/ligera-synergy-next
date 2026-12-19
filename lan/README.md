@@ -41,6 +41,10 @@ sudo bash ./lan/install-linux-service.sh
 
 This installs and enables a systemd service with automatic restart at boot. Check it with `sudo systemctl status ligera-synergy-lan`. Remove the service without deleting local media or settings with `sudo bash ./lan/uninstall-linux-service.sh`.
 
+## Mandatory screen orientation
+
+Every screen must be created with an explicit orientation: **Landscape (16:9)** or **Portrait (9:16)**. The screen form requires this selection and the API rejects a missing or invalid value. The selected orientation is stored per screen, displayed in the screen list and passed to the TV player, which applies the matching playback layout. Orientation is not an optional preference and is not a global setting.
+
 ## TV player
 
 The LAN player is a browser-based HTML5 player at `/player.html?screen=<screen-id>`. It is designed to run against the local server, not Vercel, during playback.
@@ -74,6 +78,6 @@ Give the server a DHCP reservation in your router so its IP does not change. Con
 
 ## Current scope
 
-Included: local media upload and serving, screen registration, QR player links, playlist creation and assignment, day/time schedules, browser playback, prepare-before-switch player updates, local health status, persistent local JSON state, Windows boot startup installer, and startup-task removal script.
+Included: local media upload and serving, screen registration with mandatory per-screen landscape/portrait selection, orientation-aware browser playback, QR player links, playlist creation and assignment, day/time schedules, prepare-before-switch player updates, local health status, persistent local JSON state, Windows boot startup installer, and startup-task removal script.
 
 Not yet included: cloud account/team authentication on LAN, secure cloud-to-LAN change feed, automatic cloud sync orchestration, remote media transfer to the PC, remote monitoring, video transcoding, LG webOS SDK packaging, physical TV/24-7 validation and device certification. These remain required before treating this as a complete production replacement.
