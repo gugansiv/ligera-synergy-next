@@ -27,7 +27,8 @@ jobs:
       - name: Test native Wi-Fi transfer
         run: |
           mkdir -p "$RUNNER_TEMP/signage-test"
-          javac -d "$RUNNER_TEMP/signage-test" signage-android/src/LocalTransfer.java signage-android/test/TransferTest.java
+          cd signage-android
+          javac -d "$RUNNER_TEMP/signage-test" src/LocalTransfer.java test/TransferTest.java
           java -ea -cp "$RUNNER_TEMP/signage-test" uk.co.bonappetitcafe.signage.TransferTest
       - name: Install Android SDK components
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
